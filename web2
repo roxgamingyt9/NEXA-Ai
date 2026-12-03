@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEXA — AI Assistant</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background: #070b16;
+            animation: none;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        .chat-container {
+            width: 100%;
+            max-width: 440px;
+            height: min(680px, 100vh);
+            background: rgba(255, 255, 255, 0.95); /* Slightly transparent white card */
+            backdrop-filter: blur(10px);
+            border-radius: 16px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            position: relative;
+        }
+        .chat-header {
+            background: linear-gradient(135deg, #6a11cb, #2575fc);
+            color: white;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 18px;
+            font-weight: bold;
+        }
+        .reset-btn {
+            background: none;
+            border: 1px solid rgba(255,255,255,0.6);
+            color: white;
+            padding: 4px 8px;
+            font-size: 12px;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        .reset-btn:hover {
+            background-color: rgba(255,255,255,0.2);
+        }
+        .chat-disclaimer {
+            background-color: #fff3cd;
+            color: #856404;
+            font-size: 11px;
+            padding: 6px;
+            text-align: center;
+            border-bottom: 1px solid #ffeeba;
+        }
+        .chat-messages {
+            flex: 1;
+            padding: 15px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding-bottom: 25px;
+        }
+        .message {
+            max-width: 82%;
+            padding: 10px 14px;
+            border-radius: 15px;
+            font-size: 14px;
+            line-height: 1.4;
+            white-space: pre-line;
+        }
+        .bot-message {
+            background-color: #e3f2fd;
+            color: #0d47a1;
+            align-self: flex-start;
+            border-bottom-left-radius: 2px;
+        }
+        .user-message {
+            background: linear-gradient(135deg, #6a11cb, #2575fc);
+            color: white;
+            align-self: flex-end;
+            border-bottom-right-radius: 2px;
+        }
+        .typing-indicator {
+            font-style: italic;
+            color: #666;
+            font-size: 12px;
+            display: none;
+            padding: 0 15px 8px 15px;
+        }
+        .quick-chips {
+            display: flex;
+            flex: 0 0 auto;
+            gap: 6px;
+            padding: 8px 12px;
+            background-color: #f9f9f9;
+            overflow-x: auto;
+            overscroll-behavior-x: contain;
+            border-top: 1px solid #eee;
+            scrollbar-width: thin;
+        }
+        .chip {
+            flex: 0 0 auto;
+            background-color: #e3f2fd;
+            color: #1976d2;
+            border: 1px solid #bbdefb;
+            padding: 6px 12px;
+            border-radius: 15px;
+            font-size: 12px;
+            cursor: pointer;
+            white-space: nowrap;
+            font-weight: 600;
+        }
+        .chip:hover {
+            background-color: #bbdefb;
+        }
+        .question-browser {
+            display: none;
+            position: absolute;
+            z-index: 5;
+            top: 94px;
+            right: 10px;
+            width: min(340px, calc(100% - 20px));
+            max-height: calc(100% - 110px);
+            padding: 8px 12px;
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 12px;
+            box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
+        }
+        .question-browser.open {
+            display: block;
+        }
+        .question-browser-toggle {
+            position: absolute;
+            z-index: 4;
+            top: 57px;
+            right: 10px;
+            padding: 6px 10px;
+            border: 1px solid #bbdefb;
+            border-radius: 16px;
+            background: #fff;
+            color: #1976d2;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 600;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+        }
+        .question-browser-toggle:hover {
+            background: #e3f2fd;
+        }
+        .question-browser-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+            color: #333;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .question-browser-close {
+            padding: 2px 7px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            background: #fff;
+            color: #555;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        .question-count {
+            color: #666;
+            font-size: 11px;
+            font-weight: 400;
+        }
+        .question-browser-heading-info {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .question-search {
+            width: 100%;
+            padding: 7px 10px;
+            border: 1px solid #ccc;
+            border-radius: 12px;
+            font-size: 12px;
+            outline-color: #6a11cb;
+        }
+        .question-results {
+            max-height: min(240px, 35vh);
+            margin-top: 6px;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+        .question-group-title {
+            margin: 8px 0 4px;
+            color: #555;
+            font-size: 11px;
+        }
+        .question-option {
+            display: block;
+            width: 100%;
+            margin: 3px 0;
+            padding: 6px 9px;
+            border: 1px solid #d5e7fb;
+            border-radius: 10px;
+            background: #f3f8ff;
+            color: #145da0;
+            cursor: pointer;
+            font-size: 11px;
+            text-align: left;
+        }
+        .question-option:hover {
+            background: #e3f2fd;
+        }
+        .question-empty {
+            padding: 8px 2px;
+            color: #666;
+            font-size: 11px;
+        }
+        .chat-input-area {
+            display: flex;
+            padding: 10px;
+            background-color: #fff;
+            border-top: 1px solid #ddd;
+        }
+        .chat-input-area input {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 20px;
+            outline: none;
+            font-size: 14px;
+        }
+        .chat-input-area button {
+            background: linear-gradient(135deg, #6a11cb, #2575fc);
+            color: white;
+            border: none;
+            padding: 0 16px;
+            margin-left: 8px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .chat-input-area button:hover {
+            opacity: 0.9;
+        }
+        .watermark {
+            position: absolute;
+            bottom: 60px;
+            right: 12px;
+            font-size: 9px;
+            color: #888;
+            pointer-events: none;
+            letter-spacing: 0.3px;
+        }
+
+        :root {
+            color-scheme: light;
+            --health-ink: #173b42;
+            --health-teal: #087f78;
+            --health-mint: #e7f6f1;
+            --health-border: #d7e9e4;
+            --health-shadow: 0 18px 55px rgba(27, 77, 69, 0.16);
+        }
+        body {
+            min-height: 100vh;
+            height: auto;
+            padding: 16px;
+            color: var(--health-ink);
+            background: #070b16;
+            animation: none;
+        }
+        .chat-container {
+            width: min(100%, 680px);
+            height: min(820px, calc(100vh - 32px));
+            background: #fff;
+            border: 1px solid rgba(215, 233, 228, 0.9);
+            border-radius: 24px;
+            box-shadow: var(--health-shadow);
+            backdrop-filter: none;
+        }
+        .chat-header {
+            min-height: 76px;
+            padding: 14px 18px;
+            background: linear-gradient(135deg, #6a11cb, #2575fc);
+            font-size: 16px;
+        }
+        .brand-lockup {
+            display: flex;
+            align-items: center;
+            gap: 11px;
+        }
+        .brand-mark {
+            display: grid;
+            width: 42px;
+            height: 42px;
+            place-items: center;
+            border: 1px solid rgba(255,255,255,.55);
+            border-radius: 14px;
+            background: rgba(255,255,255,.16);
+            font-size: 28px;
+            line-height: 1;
+        }
+        .brand-copy { display: grid; gap: 3px; }
+        .brand-name { font-size: 16px; }
+        .brand-subtitle {
+            color: rgba(255,255,255,.86);
+            font-size: 11px;
+            font-weight: 500;
+        }
+        .reset-btn {
+            padding: 7px 11px;
+            border-color: rgba(255,255,255,.55);
+            border-radius: 10px;
+        }
+        .chat-disclaimer {
+            padding: 8px 12px;
+            border-color: #dceee7;
+            background: #f0faf5;
+            color: #426d5f;
+            font-size: 11px;
+        }
+        .chat-messages { padding: 20px; gap: 14px; }
+        .message {
+            max-width: 88%;
+            padding: 12px 15px;
+            border-radius: 17px;
+            font-size: 14px;
+            line-height: 1.55;
+        }
+        .bot-message {
+            border: 1px solid #e1efeb;
+            border-bottom-left-radius: 5px;
+            background: #eff8f5;
+            color: #234f4c;
+        }
+        .user-message {
+            border-bottom-right-radius: 5px;
+            background: linear-gradient(135deg, #087f78, #20a18c);
+        }
+        .quick-chips {
+            padding: 10px 14px;
+            border-color: #e5eeeb;
+            background: #fbfdfc;
+        }
+        .chip {
+            border-color: #d5e2fb;
+            border-radius: 999px;
+            background: #f3f8ff;
+            color: #315fb1;
+        }
+        .chip:hover { background: #e3f2fd; }
+        .question-browser-toggle {
+            top: 61px;
+            right: 12px;
+            border-color: #bbdefb;
+            color: #1976d2;
+        }
+        .question-browser-toggle:hover { background: #e3f2fd; }
+        .question-browser {
+            top: 104px;
+            border-color: var(--health-border);
+            border-radius: 16px;
+        }
+        .question-search { outline-color: var(--health-teal); }
+        .question-option {
+            border-color: #d5e7fb;
+            background: #f3f8ff;
+            color: #315fb1;
+        }
+        .question-option:hover { background: #e3f2fd; }
+        .chat-input-area {
+            gap: 8px;
+            padding: 12px 14px;
+            border-color: #e5eeeb;
+            background: #fff;
+            flex-wrap: wrap;
+        }
+        .chat-input-area input {
+            min-width: 0;
+            border-color: #d7e4e0;
+            border-radius: 14px;
+        }
+        .chat-input-area input:focus {
+            border-color: var(--health-teal);
+            box-shadow: 0 0 0 3px rgba(8,127,120,.12);
+        }
+        .chat-input-area button {
+            min-height: 42px;
+            margin-left: 0;
+            border-radius: 13px;
+            background: linear-gradient(135deg, #6a11cb, #2575fc);
+        }
+        .chat-input-area input { flex: 1 1 150px; }
+        .chat-input-area .tool-button {
+            flex: 0 0 42px;
+            width: 42px;
+            padding: 0;
+            border: 1px solid #cfe4df;
+            background: #eff8f5;
+            color: #087f78;
+            font-size: 19px;
+        }
+        .chat-input-area .tool-button:hover { background: #e2f2ed; }
+        .chat-input-area .tool-button[aria-pressed="true"] {
+            border-color: #b42318;
+            background: #fff1f0;
+            color: #b42318;
+        }
+        .chat-input-area .send-button { flex: 0 0 auto; }
+        .tool-status {
+            flex: 1 0 100%;
+            min-height: 0;
+            color: #526b65;
+            font-size: 12px;
+        }
+        .tool-status:empty { display: none; }
+        .message-action, .pharmacy-card {
+            display: grid;
+            gap: 8px;
+            margin-top: 8px;
+        }
+        .message-action input, .pharmacy-search-form input {
+            width: 100%;
+            min-width: 0;
+            padding: 9px 10px;
+            border: 1px solid #cbded8;
+            border-radius: 10px;
+            background: #fff;
+            color: var(--health-ink);
+        }
+        .message-action button, .pharmacy-search-form button {
+            min-height: 38px;
+            padding: 8px 12px;
+            border: 0;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #087f78, #20a18c);
+            color: white;
+            cursor: pointer;
+            font-weight: 700;
+        }
+        .message-action button:disabled, .pharmacy-search-form button:disabled {
+            cursor: wait;
+            opacity: .65;
+        }
+        .message-error { border-color: #f2c5c2; background: #fff5f4; color: #7d2420; }
+        .message-retry {
+            min-height: 34px;
+            padding: 6px 11px;
+            border: 1px solid #d5e2fb;
+            border-radius: 9px;
+            background: #fff;
+            color: #315fb1;
+            cursor: pointer;
+            font-weight: 700;
+        }
+        .pharmacy-search-form { display: grid; gap: 8px; margin-top: 9px; }
+        .pharmacy-results { display: grid; gap: 8px; margin-top: 10px; }
+        .pharmacy-card {
+            padding: 10px;
+            border: 1px solid #d7e9e4;
+            border-radius: 12px;
+            background: #fff;
+        }
+        .pharmacy-card a { color: #087f78; font-weight: 600; }
+        .medical-safety-note { color: #6a5540; font-size: 12px; }
+        button, input { font: inherit; }
+        button:focus-visible, input:focus-visible {
+            outline: 3px solid #f3b84b;
+            outline-offset: 2px;
+        }
+        .games-toggle {
+            position: absolute;
+            z-index: 4;
+            top: 61px;
+            left: 12px;
+            padding: 6px 10px;
+            border: 1px solid #bbdefb;
+            border-radius: 16px;
+            background: linear-gradient(135deg, #6a11cb, #2575fc);
+            color: #fff;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 700;
+            box-shadow: 0 2px 8px rgba(0,0,0,.1);
+        }
+        .games-toggle:hover { background: linear-gradient(135deg, #5b0db1, #1e63d7); }
+        .game-overlay {
+            position: absolute;
+            z-index: 7;
+            inset: 105px 12px 70px;
+            overflow-y: auto;
+            padding: 18px;
+            border: 1px solid var(--health-border);
+            border-radius: 20px;
+            background: rgba(255,255,255,.98);
+            box-shadow: 0 12px 36px rgba(23,59,66,.2);
+        }
+        .game-overlay[hidden] { display: none; }
+        .game-heading {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        .game-heading h2 { margin: 0 0 4px; font-size: 20px; }
+        .game-heading p, .game-intro {
+            margin: 0;
+            color: #607976;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+        .game-close, .game-secondary, .game-choice, .match-option {
+            border: 1px solid #d5e2fb;
+            border-radius: 12px;
+            background: #fff;
+            color: var(--health-ink);
+            cursor: pointer;
+        }
+        .game-close {
+            flex: 0 0 auto;
+            width: 34px;
+            height: 34px;
+            font-size: 20px;
+        }
+        .game-cards { display: grid; gap: 10px; margin-top: 16px; }
+        .memory-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 8px;
+        }
+        .memory-card {
+            min-height: 76px;
+            padding: 9px;
+            border: 1px solid #d5e2fb;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #6a11cb, #2575fc);
+            color: #fff;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 700;
+            overflow-wrap: anywhere;
+        }
+        .memory-card.selected, .memory-card.matched {
+            border-color: #a9c5fa;
+            background: #eef4ff;
+            color: #315fb1;
+        }
+        .memory-card.matched { cursor: default; }
+        .plate-builder {
+            display: grid;
+            gap: 8px;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .plate-group {
+            min-height: 64px;
+            padding: 10px;
+            border: 1px solid #d5e2fb;
+            border-radius: 12px;
+            background: #f7f9ff;
+            color: #315fb1;
+            cursor: pointer;
+            font-weight: 700;
+        }
+        .plate-group.selected { border-color: #2575fc; background: #eef4ff; }
+        .game-stats {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+            margin-top: 14px;
+        }
+        .game-stat {
+            padding: 10px 12px;
+            border: 1px solid #dceee7;
+            border-radius: 13px;
+            background: linear-gradient(135deg, #f3fbf7, #f4fafc);
+        }
+        .game-stat strong { display: block; color: #315fb1; font-size: 17px; }
+        .game-stat span { color: #607976; font-size: 11px; }
+        .game-search {
+            width: 100%;
+            min-height: 40px;
+            margin-top: 12px;
+            padding: 9px 12px;
+            border: 1px solid var(--health-border);
+            border-radius: 12px;
+            background: #fff;
+            color: var(--health-ink);
+        }
+        .game-search-status {
+            min-height: 18px;
+            margin: 5px 2px 0;
+            color: #607976;
+            font-size: 11px;
+        }
+        .game-settings {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            margin-top: 12px;
+        }
+        .game-settings label {
+            color: #607976;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .game-settings select {
+            min-height: 36px;
+            padding: 6px 9px;
+            border: 1px solid var(--health-border);
+            border-radius: 10px;
+            background: #fff;
+            color: var(--health-ink);
+        }
+        .game-categories { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+        .game-category {
+            padding: 6px 10px;
+            border: 1px solid #d5e2fb;
+            border-radius: 99px;
+            background: #fff;
+            color: #315fb1;
+            cursor: pointer;
+            font-size: 11px;
+            font-weight: 700;
+        }
+        .game-category[aria-pressed="true"] { border-color: #2575fc; background: #eef4ff; color: #315fb1; }
+        .daily-challenge {
+            display: grid;
+            gap: 7px;
+            margin-top: 14px;
+            padding: 13px;
+            border: 1px solid #d5e2fb;
+            border-radius: 15px;
+            background: linear-gradient(135deg, #f1f5ff, #f8f6ff);
+        }
+        .daily-challenge h3 { margin: 0; color: #315fb1; font-size: 14px; }
+        .daily-challenge p { margin: 0; color: #526787; font-size: 12px; line-height: 1.4; }
+        .game-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+        .game-badge {
+            padding: 5px 8px;
+            border: 1px solid #f0d88d;
+            border-radius: 99px;
+            background: #fff9e6;
+            color: #725b18;
+            font-size: 11px;
+            font-weight: 700;
+        }
+        .game-storage-warning {
+            margin: 10px 0 0;
+            padding: 8px 10px;
+            border-radius: 10px;
+            background: #fff4e5;
+            color: #79551f;
+            font-size: 12px;
+        }
+        .game-card {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+            padding: 13px;
+            border: 1px solid #d5e2fb;
+            border-radius: 15px;
+            background: #f7f9ff;
+            color: var(--health-ink);
+            cursor: pointer;
+            text-align: left;
+            transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
+        }
+        .game-card[hidden] { display: none; }
+        .game-card:hover {
+            transform: translateY(-2px);
+            background: #eef4ff;
+            box-shadow: 0 6px 16px rgba(23,59,66,.08);
+        }
+        .game-card:focus-visible, .game-choice:focus-visible, .match-option:focus-visible {
+            outline: 3px solid #f3b84b;
+            outline-offset: 2px;
+        }
+        .game-card-icon {
+            display: grid;
+            flex: 0 0 42px;
+            width: 42px;
+            height: 42px;
+            place-items: center;
+            border-radius: 13px;
+            background: #e7edff;
+            font-size: 21px;
+        }
+        .game-card-copy { display: grid; gap: 3px; }
+        .game-card-copy strong { font-size: 14px; }
+        .game-card-copy span { color: #607976; font-size: 12px; }
+        .game-round { display: grid; gap: 12px; }
+        .game-progress {
+            color: #54746f;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .game-question {
+            margin: 0;
+            font-size: 17px;
+            line-height: 1.45;
+        }
+        .game-choices { display: grid; gap: 8px; }
+        .game-choice, .match-option {
+            width: 100%;
+            padding: 11px 12px;
+            text-align: left;
+            transition: background .15s ease, border-color .15s ease;
+        }
+        .game-choice:hover, .match-option:hover { background: #e3f2fd; border-color: #bbdefb; }
+        .game-choice.correct, .match-option.matched { border-color: #a9c5fa; background: #eef4ff; color: #315fb1; }
+        .game-choice.incorrect { border-color: #e5a1a1; background: #fff0ef; color: #8c3737; }
+        .game-feedback { min-height: 22px; color: #416a62; font-size: 13px; }
+        .game-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+        .game-primary, .game-secondary {
+            min-height: 40px;
+            padding: 9px 13px;
+            font-weight: 700;
+        }
+        .game-primary { border: 0; border-radius: 12px; background: linear-gradient(135deg, #6a11cb, #2575fc); color: #fff; cursor: pointer; }
+        .game-primary:hover { background: linear-gradient(135deg, #5b0db1, #1e63d7); }
+        .game-secondary:hover, .game-close:hover { background: #e3f2fd; }
+        .game-result { padding: 16px; border-radius: 15px; background: #eef4ff; text-align: center; }
+        .game-result strong { display: block; margin-bottom: 5px; font-size: 20px; }
+        .flashcard {
+            display: grid;
+            width: 100%;
+            min-height: 170px;
+            place-items: center;
+            padding: 22px;
+            border: 1px solid #d5e2fb;
+            border-radius: 20px;
+            background: linear-gradient(135deg, #f1f5ff, #f8f6ff);
+            color: #315fb1;
+            cursor: pointer;
+            text-align: center;
+        }
+        .flashcard strong { font-size: 19px; line-height: 1.45; }
+        .flashcard span { align-self: end; color: #607398; font-size: 12px; }
+        .body-map-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            grid-template-rows: repeat(5, auto);
+            gap: 8px;
+            max-width: 430px;
+            margin: 8px auto;
+        }
+        .body-map-button {
+            min-height: 42px;
+            padding: 7px;
+            border: 1px solid #cbdafa;
+            border-radius: 12px;
+            background: #f5f7ff;
+            color: #315fb1;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .body-map-button[aria-pressed="true"] { background: #e7edff; outline: 2px solid #7d9de8; }
+        .body-map-brain { grid-column: 2; grid-row: 1; }
+        .body-map-lungs { grid-column: 1 / 3; grid-row: 2; }
+        .body-map-heart { grid-column: 3; grid-row: 2; }
+        .body-map-stomach { grid-column: 2; grid-row: 3; }
+        .body-map-kidneys { grid-column: 1 / 3; grid-row: 4; }
+        .body-map-skin { grid-column: 2; grid-row: 5; }
+        .body-map-info {
+            min-height: 76px;
+            padding: 12px;
+            border: 1px solid var(--health-border);
+            border-radius: 14px;
+            background: #f7fbf9;
+            color: #416a62;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+        .body-map-info strong { display: block; margin-bottom: 4px; color: var(--health-ink); }
+        .match-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .match-column { display: grid; align-content: start; gap: 7px; }
+        .match-column h3 { margin: 0 0 2px; color: #54746f; font-size: 12px; }
+        .match-option { font-size: 12px; }
+        .match-option.selected { outline: 2px solid #2575fc; background: #eef4ff; }
+        .match-option[disabled] { cursor: default; opacity: .8; }
+        .route-options, .letter-bank { display: flex; flex-wrap: wrap; gap: 8px; }
+        .route-option, .letter-tile {
+            min-height: 40px;
+            padding: 9px 12px;
+            border: 1px solid #d5e2fb;
+            border-radius: 12px;
+            background: #fff;
+            color: var(--health-ink);
+            cursor: pointer;
+            font-weight: 600;
+        }
+        .route-option:hover, .letter-tile:hover { border-color: #bbdefb; background: #e3f2fd; }
+        .route-option[disabled], .letter-tile[disabled] { cursor: default; opacity: .45; }
+        .letter-tile { min-width: 42px; font-size: 17px; }
+        .scramble-answer {
+            min-height: 44px;
+            padding: 10px 12px;
+            border: 1px dashed #9dc9bc;
+            border-radius: 12px;
+            background: #f7fbf9;
+            font-size: 18px;
+            font-weight: 700;
+            letter-spacing: .16em;
+        }
+        .game-progress-track {
+            height: 7px;
+            overflow: hidden;
+            border-radius: 99px;
+            background: #e8f0ed;
+        }
+        .game-progress-track span {
+            display: block;
+            height: 100%;
+            border-radius: inherit;
+            background: linear-gradient(90deg, #6a11cb, #2575fc);
+            transition: width .2s ease;
+        }
+        .watermark { color: #71817e; }
+        @media (max-width: 520px) {
+            body { padding: 0; }
+            .chat-container {
+                height: 100vh;
+                height: 100dvh;
+                max-height: none;
+                border: 0;
+                border-radius: 0;
+            }
+            .game-overlay { inset: 105px 8px 68px; padding: 14px; }
+            .memory-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .chat-messages { padding: 16px 12px; }
+        }
+        @media (min-width: 560px) {
+            .game-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+        }
+        body {
+            position: relative;
+            isolation: isolate;
+            overflow: hidden;
+            color: #e6f4ff;
+            background: #070b16;
+            animation: none;
+        }
+        body::before, body::after {
+            position: fixed;
+            z-index: -1;
+            inset: -20%;
+            pointer-events: none;
+            content: "";
+        }
+        body::before {
+            background:
+                radial-gradient(ellipse at 18% 28%, rgba(0, 224, 255, .2), transparent 34%),
+                radial-gradient(ellipse at 78% 24%, rgba(111, 77, 255, .23), transparent 36%),
+                radial-gradient(ellipse at 65% 82%, rgba(0, 164, 190, .16), transparent 32%),
+                linear-gradient(135deg, #070b16, #10152a 52%, #080c18);
+            background-size: 150% 150%;
+            animation: nexaAurora 22s ease-in-out infinite alternate;
+        }
+        body::after {
+            inset: 0;
+            opacity: .18;
+            background-image:
+                linear-gradient(rgba(111, 185, 218, .11) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(111, 185, 218, .11) 1px, transparent 1px);
+            background-size: 48px 48px;
+            mask-image: linear-gradient(to bottom, black, transparent 95%);
+        }
+        @keyframes nexaAurora {
+            from { transform: translate3d(-2%, -1%, 0) scale(1); }
+            to { transform: translate3d(2%, 1%, 0) scale(1.08); }
+        }
+        .chat-container {
+            color: #e6f4ff;
+            border: 1px solid rgba(98, 182, 216, .3);
+            background: rgba(11, 17, 32, .91);
+            box-shadow: 0 24px 80px rgba(0, 0, 0, .48), 0 0 42px rgba(27, 176, 214, .09);
+        }
+        .chat-header {
+            border-bottom: 1px solid rgba(98, 182, 216, .22);
+            background: linear-gradient(115deg, rgba(13, 30, 52, .98), rgba(27, 26, 62, .98));
+        }
+        .brand-mark {
+            width: 48px;
+            height: 48px;
+            border-color: rgba(88, 229, 255, .45);
+            background: linear-gradient(145deg, rgba(0, 224, 255, .16), rgba(120, 86, 255, .2));
+            color: #6deaff;
+            animation: nexaLogoFloat 3.2s ease-in-out infinite;
+        }
+        .nexa-logo {
+            width: 42px;
+            height: 42px;
+            overflow: visible;
+            filter: drop-shadow(0 0 8px rgba(67, 225, 255, .3));
+        }
+        .nexa-logo-eye {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: nexaLogoBlink 5s ease-in-out infinite;
+        }
+        .nexa-logo-eye:last-of-type { animation-delay: .08s; }
+        .nexa-logo-signal {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: nexaLogoSignal 1.8s ease-in-out infinite;
+        }
+        @keyframes nexaLogoFloat {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-2px); }
+        }
+        @keyframes nexaLogoBlink {
+            0%, 43%, 47%, 100% { transform: scaleY(1); }
+            45% { transform: scaleY(.12); }
+        }
+        @keyframes nexaLogoSignal {
+            0%, 100% { opacity: .7; }
+            50% { opacity: 1; filter: drop-shadow(0 0 5px #67efff); }
+        }
+        .brand-subtitle { color: #9eb8ce; }
+        .chat-disclaimer {
+            border-color: rgba(238, 191, 99, .2);
+            background: rgba(112, 78, 28, .2);
+            color: #f1d8a8;
+        }
+        .chat-messages { scrollbar-color: #31516b transparent; }
+        .bot-message {
+            border-color: rgba(101, 185, 220, .2);
+            background: rgba(24, 37, 56, .88);
+            color: #dcedf8;
+        }
+        .medical-safety-note { color: #e4cda9; }
+        .user-message {
+            background: linear-gradient(135deg, #087f9d, #5749c9);
+            color: #fff;
+        }
+        .typing-indicator, .watermark { color: #8da7bd; }
+        .chat-input-area {
+            border-color: rgba(98, 182, 216, .2);
+            background: rgba(10, 16, 29, .96);
+        }
+        .chat-input-area input {
+            border-color: #2a435b;
+            background: #101b2c;
+            color: #e6f4ff;
+        }
+        .chat-input-area input::placeholder { color: #8aa0b4; }
+        .tool-status { color: #a7bfd2; }
+        .chat-input-area .tool-button {
+            border-color: #31556a;
+            background: #112536;
+            color: #77e7f2;
+        }
+        .chat-input-area .send-button {
+            background: linear-gradient(135deg, #087f9d, #5749c9);
+        }
+        .quick-chips, .question-browser, .question-browser-toggle, .games-toggle, .game-overlay { display: none !important; }
+        .games-toggle {
+            border-color: rgba(97, 199, 223, .4);
+            background: linear-gradient(135deg, #087f9d, #5749c9);
+            color: #fff;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            body::before, .brand-mark, .nexa-logo-eye, .nexa-logo-signal { animation: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="chat-container">
+        <div class="chat-header">
+            <div class="brand-lockup">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg class="nexa-logo" viewBox="0 0 64 64" focusable="false">
+                        <path d="M32 5v8" fill="none" stroke="#a9f5ff" stroke-width="2.5" stroke-linecap="round"/>
+                        <circle class="nexa-logo-signal" cx="32" cy="5" r="3.5" fill="#b9faff"/>
+                        <rect x="2" y="27" width="12" height="19" rx="6" fill="#75e8f5"/>
+                        <rect x="50" y="27" width="12" height="19" rx="6" fill="#75e8f5"/>
+                        <path d="M9 24c3-8 10-12 19-12h8c9 0 16 4 19 12v23c-3 8-10 12-19 12h-8c-9 0-16-4-19-12z" fill="#d9fbff" stroke="#73e8f5" stroke-width="1.5"/>
+                        <rect x="16" y="25" width="32" height="22" rx="10" fill="#101a2d"/>
+                        <circle class="nexa-logo-eye" cx="25" cy="35" r="3.2" fill="#eaffff"/>
+                        <circle class="nexa-logo-eye" cx="39" cy="35" r="3.2" fill="#eaffff"/>
+                        <path d="M28 42h8l-4 4z" fill="#68e5f4"/>
+                    </svg>
+                </span>
+                <span class="brand-copy">
+                    <span class="brand-name">NEXA</span>
+                    <span class="brand-subtitle">Your AI assistant</span>
+                </span>
+            </div>
+            <button class="reset-btn" onclick="resetChat()">Reset</button>
+        </div>
+        <div class="chat-disclaimer">For learning only — not a substitute for advice from a healthcare professional.</div>
+       
+        <div class="chat-messages" id="chatMessages">
+            <div class="message bot-message">Hi, I’m NEXA. Ask me about a topic, explore an idea, or get help with a task. I’ll do my best, and I’ll say when I’m uncertain.</div>
+        </div>
+
+        <div class="typing-indicator" id="typingIndicator">AI is typing...</div>
+
+        <!-- Tiny Watermark -->
+        <div class="watermark">NEXA AI</div>
+
+        <div class="chat-input-area" role="group" aria-label="Chat controls">
+            <input type="text" id="userInput" placeholder="Ask your question here..." aria-label="Message" onkeydown="handleKeyPress(event)">
+            <button class="tool-button" id="microphoneButton" type="button" aria-label="Use microphone" title="Use microphone" aria-pressed="false">🎙</button>
+            <button class="tool-button" id="cameraButton" type="button" aria-label="Scan a medicine package" title="Scan a medicine package">📷</button>
+            <input id="medicineImageInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" capture="environment" hidden aria-label="Choose a medicine package photo">
+            <button class="send-button" onclick="sendMessage()">Send</button>
+            <div class="tool-status" id="toolStatus" role="status" aria-live="polite"></div>
+        </div>
+    </div>
+
+    <script>
+        function repairEmojiEncoding(element) {
+            const text = element.textContent;
+            if (!/[ðâ]/.test(text)) return;
+
+            const windows1252Extras = Array.from("€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ");
+            const bytes = [];
+            for (const character of text) {
+                const code = character.codePointAt(0);
+                if (code <= 0xff) {
+                    bytes.push(code);
+                    continue;
+                }
+
+                const extraIndex = windows1252Extras.indexOf(character);
+                if (extraIndex === -1) return;
+                bytes.push(extraIndex + 0x80);
+            }
+
+            element.textContent = new TextDecoder("utf-8").decode(new Uint8Array(bytes));
+        }
+
+        document.querySelectorAll(".chat-header span, .watermark").forEach(repairEmojiEncoding);
+    </script>
+
+    
+
+    
+
+    
+    
+    <script src="/features.js" defer></script>
+</body>
+</html>
