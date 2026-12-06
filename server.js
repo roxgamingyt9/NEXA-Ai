@@ -18,7 +18,7 @@ const aiClient = aiApiKey
     })
     : null;
 const chatModel = aiProvider === "groq"
-    ? process.env.GROQ_MODEL || "llama-3.3-70b-versatile"
+    ? process.env.GROQ_MODEL || "openai/gpt-oss-120b"
     : process.env.OPENAI_MODEL || "gpt-4o-mini";
 const visionModel = aiProvider === "groq"
     ? process.env.GROQ_VISION_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct"
