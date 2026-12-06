@@ -1008,7 +1008,7 @@
             </div>
             <button class="reset-btn" onclick="resetChat()">Reset</button>
         </div>
-        <div class="chat-disclaimer">For learning only — not a substitute for advice from a healthcare professional.</div>
+        <div class="chat-disclaimer">made by rox — this ai is made for multiple purposes.</div>
        
         <div class="chat-messages" id="chatMessages">
             <div class="message bot-message">Hi, I’m NEXA. Ask me about a topic, explore an idea, or get help with a task. I’ll do my best, and I’ll say when I’m uncertain.</div>
@@ -1029,7 +1029,8 @@
         </div>
     </div>
 
-    <script>
+    <script>
+
         function repairEmojiEncoding(element) {
             const text = element.textContent;
             if (!/[ðâ]/.test(text)) return;

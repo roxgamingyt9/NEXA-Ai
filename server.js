@@ -6,7 +6,7 @@ const path = require("node:path");
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
-const aiProvider = process.env.AI_PROVIDER || (process.env.GROQ_API_KEY ? "groq" : "openai");
+const aiProvider = process.env.AI_PROVIDER || "groq";
 if (!["groq", "openai"].includes(aiProvider)) {
     throw new Error("AI_PROVIDER must be either groq or openai.");
 }
