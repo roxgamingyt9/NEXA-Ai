@@ -1,10 +1,11 @@
 {
-  "name": "health-body-ai",
-  "version": "1.0.0",
+  "name": "nexa-ai",
+  "version": "2.1.0",
   "private": true,
-  "description": "Health & Body AI website with a secure AI API backend",
+  "description": "NEXA general-purpose AI assistant with real-time speak-to-speak voice call, vision, image generation, and web search",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "check": "node --check server.js && node --check features.js && node --check api/index.js"
   },
   "engines": {
     "node": ">=18.18.0"
