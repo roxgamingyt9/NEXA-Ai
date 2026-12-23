@@ -2,991 +2,1336 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>NEXA — AI Assistant</title>
     <style>
+        :root {
+            color-scheme: dark;
+            --nexa-bg: #050914;
+            --nexa-surface: rgba(11, 18, 34, 0.92);
+            --nexa-surface-elevated: rgba(19, 30, 52, 0.94);
+            --nexa-border: rgba(98, 182, 216, 0.22);
+            --nexa-border-strong: rgba(56, 189, 248, 0.48);
+            --nexa-text: #eaf4ff;
+            --nexa-muted: #93acc4;
+            --nexa-cyan: #5ce1ff;
+            --nexa-blue: #1d75f2;
+            --nexa-blue-bright: #3b9aff;
+            --nexa-blue-glow: rgba(29, 117, 242, 0.45);
+            --nexa-danger: #e13656;
+            --nexa-danger-glow: rgba(225, 54, 86, 0.42);
+            --nexa-radius: 24px;
+            --nexa-shadow: 0 28px 90px rgba(0, 0, 0, 0.58), 0 0 48px rgba(27, 156, 224, 0.11);
+        }
+
         * {
             box-sizing: border-box;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-        body {
-            background: #070b16;
-            animation: none;
-            margin: 0;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
+            font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
         }
 
-        .chat-container {
-            width: 100%;
-            max-width: 440px;
-            height: min(680px, 100vh);
-            background: rgba(255, 255, 255, 0.95); /* Slightly transparent white card */
-            backdrop-filter: blur(10px);
-            border-radius: 16px;
-            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
-            position: relative;
-        }
-        .chat-header {
-            background: linear-gradient(135deg, #6a11cb, #2575fc);
-            color: white;
-            padding: 15px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 18px;
-            font-weight: bold;
-        }
-        .reset-btn {
-            background: none;
-            border: 1px solid rgba(255,255,255,0.6);
-            color: white;
-            padding: 4px 8px;
-            font-size: 12px;
-            border-radius: 8px;
-            cursor: pointer;
-        }
-        .reset-btn:hover {
-            background-color: rgba(255,255,255,0.2);
-        }
-        .chat-disclaimer {
-            background-color: #fff3cd;
-            color: #856404;
-            font-size: 11px;
-            padding: 6px;
-            text-align: center;
-            border-bottom: 1px solid #ffeeba;
-        }
-        .chat-messages {
-            flex: 1;
-            padding: 15px;
-            overflow-y: auto;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-            padding-bottom: 25px;
-        }
-        .message {
-            max-width: 82%;
-            padding: 10px 14px;
-            border-radius: 15px;
-            font-size: 14px;
-            line-height: 1.4;
-            white-space: pre-line;
-        }
-        .bot-message {
-            background-color: #e3f2fd;
-            color: #0d47a1;
-            align-self: flex-start;
-            border-bottom-left-radius: 2px;
-        }
-        .user-message {
-            background: linear-gradient(135deg, #6a11cb, #2575fc);
-            color: white;
-            align-self: flex-end;
-            border-bottom-right-radius: 2px;
-        }
-        .typing-indicator {
-            font-style: italic;
-            color: #666;
-            font-size: 12px;
-            display: none;
-            padding: 0 15px 8px 15px;
-        }
-        .quick-chips {
-            display: flex;
-            flex: 0 0 auto;
-            gap: 6px;
-            padding: 8px 12px;
-            background-color: #f9f9f9;
-            overflow-x: auto;
-            overscroll-behavior-x: contain;
-            border-top: 1px solid #eee;
-            scrollbar-width: thin;
-        }
-        .chip {
-            flex: 0 0 auto;
-            background-color: #e3f2fd;
-            color: #1976d2;
-            border: 1px solid #bbdefb;
-            padding: 6px 12px;
-            border-radius: 15px;
-            font-size: 12px;
-            cursor: pointer;
-            white-space: nowrap;
-            font-weight: 600;
-        }
-        .chip:hover {
-            background-color: #bbdefb;
-        }
-        .question-browser {
-            display: none;
-            position: absolute;
-            z-index: 5;
-            top: 94px;
-            right: 10px;
-            width: min(340px, calc(100% - 20px));
-            max-height: calc(100% - 110px);
-            padding: 8px 12px;
-            background: #fff;
-            border: 1px solid #ddd;
-            border-radius: 12px;
-            box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
-        }
-        .question-browser.open {
-            display: block;
-        }
-        .question-browser-toggle {
-            position: absolute;
-            z-index: 4;
-            top: 57px;
-            right: 10px;
-            padding: 6px 10px;
-            border: 1px solid #bbdefb;
-            border-radius: 16px;
-            background: #fff;
-            color: #1976d2;
-            cursor: pointer;
-            font-size: 12px;
-            font-weight: 600;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-        }
-        .question-browser-toggle:hover {
-            background: #e3f2fd;
-        }
-        .question-browser-heading {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 8px;
-            margin-bottom: 6px;
-            color: #333;
-            font-size: 12px;
-            font-weight: 700;
-        }
-        .question-browser-close {
-            padding: 2px 7px;
-            border: 1px solid #ddd;
-            border-radius: 8px;
-            background: #fff;
-            color: #555;
-            cursor: pointer;
-            font-size: 12px;
-        }
-        .question-count {
-            color: #666;
-            font-size: 11px;
-            font-weight: 400;
-        }
-        .question-browser-heading-info {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-        .question-search {
-            width: 100%;
-            padding: 7px 10px;
-            border: 1px solid #ccc;
-            border-radius: 12px;
-            font-size: 12px;
-            outline-color: #6a11cb;
-        }
-        .question-results {
-            max-height: min(240px, 35vh);
-            margin-top: 6px;
-            overflow-y: auto;
-            overscroll-behavior: contain;
-        }
-        .question-group-title {
-            margin: 8px 0 4px;
-            color: #555;
-            font-size: 11px;
-        }
-        .question-option {
-            display: block;
-            width: 100%;
-            margin: 3px 0;
-            padding: 6px 9px;
-            border: 1px solid #d5e7fb;
-            border-radius: 10px;
-            background: #f3f8ff;
-            color: #145da0;
-            cursor: pointer;
-            font-size: 11px;
-            text-align: left;
-        }
-        .question-option:hover {
-            background: #e3f2fd;
-        }
-        .question-empty {
-            padding: 8px 2px;
-            color: #666;
-            font-size: 11px;
-        }
-        .chat-input-area {
-            display: flex;
-            padding: 10px;
-            background-color: #fff;
-            border-top: 1px solid #ddd;
-        }
-        .chat-input-area input {
-            flex: 1;
-            padding: 10px;
-            border: 1px solid #ccc;
-            border-radius: 20px;
-            outline: none;
-            font-size: 14px;
-        }
-        .chat-input-area button {
-            background: linear-gradient(135deg, #6a11cb, #2575fc);
-            color: white;
-            border: none;
-            padding: 0 16px;
-            margin-left: 8px;
-            border-radius: 20px;
-            cursor: pointer;
-            font-weight: bold;
-        }
-        .chat-input-area button:hover {
-            opacity: 0.9;
-        }
-        .watermark {
-            position: absolute;
-            bottom: 60px;
-            right: 12px;
-            font-size: 9px;
-            color: #888;
-            pointer-events: none;
-            letter-spacing: 0.3px;
-        }
-
-        :root {
-            color-scheme: light;
-            --health-ink: #173b42;
-            --health-teal: #087f78;
-            --health-mint: #e7f6f1;
-            --health-border: #d7e9e4;
-            --health-shadow: 0 18px 55px rgba(27, 77, 69, 0.16);
-        }
-        body {
-            min-height: 100vh;
-            height: auto;
-            padding: 16px;
-            color: var(--health-ink);
-            background: #070b16;
-            animation: none;
-        }
-        .chat-container {
-            width: min(100%, 680px);
-            height: min(820px, calc(100vh - 32px));
-            background: #fff;
-            border: 1px solid rgba(215, 233, 228, 0.9);
-            border-radius: 24px;
-            box-shadow: var(--health-shadow);
-            backdrop-filter: none;
-        }
-        .chat-header {
-            min-height: 76px;
-            padding: 14px 18px;
-            background: linear-gradient(135deg, #6a11cb, #2575fc);
-            font-size: 16px;
-        }
-        .brand-lockup {
-            display: flex;
-            align-items: center;
-            gap: 11px;
-        }
-        .brand-mark {
-            display: grid;
-            width: 42px;
-            height: 42px;
-            place-items: center;
-            border: 1px solid rgba(255,255,255,.55);
-            border-radius: 14px;
-            background: rgba(255,255,255,.16);
-            font-size: 28px;
-            line-height: 1;
-        }
-        .brand-copy { display: grid; gap: 3px; }
-        .brand-name { font-size: 16px; }
-        .brand-subtitle {
-            color: rgba(255,255,255,.86);
-            font-size: 11px;
-            font-weight: 500;
-        }
-        .reset-btn {
-            padding: 7px 11px;
-            border-color: rgba(255,255,255,.55);
-            border-radius: 10px;
-        }
-        .chat-disclaimer {
-            padding: 8px 12px;
-            border-color: #dceee7;
-            background: #f0faf5;
-            color: #426d5f;
-            font-size: 11px;
-        }
-        .chat-messages { padding: 20px; gap: 14px; }
-        .message {
-            max-width: 88%;
-            padding: 12px 15px;
-            border-radius: 17px;
-            font-size: 14px;
-            line-height: 1.55;
-        }
-        .bot-message {
-            border: 1px solid #e1efeb;
-            border-bottom-left-radius: 5px;
-            background: #eff8f5;
-            color: #234f4c;
-        }
-        .user-message {
-            border-bottom-right-radius: 5px;
-            background: linear-gradient(135deg, #087f78, #20a18c);
-        }
-        .quick-chips {
-            padding: 10px 14px;
-            border-color: #e5eeeb;
-            background: #fbfdfc;
-        }
-        .chip {
-            border-color: #d5e2fb;
-            border-radius: 999px;
-            background: #f3f8ff;
-            color: #315fb1;
-        }
-        .chip:hover { background: #e3f2fd; }
-        .question-browser-toggle {
-            top: 61px;
-            right: 12px;
-            border-color: #bbdefb;
-            color: #1976d2;
-        }
-        .question-browser-toggle:hover { background: #e3f2fd; }
-        .question-browser {
-            top: 104px;
-            border-color: var(--health-border);
-            border-radius: 16px;
-        }
-        .question-search { outline-color: var(--health-teal); }
-        .question-option {
-            border-color: #d5e7fb;
-            background: #f3f8ff;
-            color: #315fb1;
-        }
-        .question-option:hover { background: #e3f2fd; }
-        .chat-input-area {
-            gap: 8px;
-            padding: 12px 14px;
-            border-color: #e5eeeb;
-            background: #fff;
-            flex-wrap: wrap;
-        }
-        .chat-input-area input {
-            min-width: 0;
-            border-color: #d7e4e0;
-            border-radius: 14px;
-        }
-        .chat-input-area input:focus {
-            border-color: var(--health-teal);
-            box-shadow: 0 0 0 3px rgba(8,127,120,.12);
-        }
-        .chat-input-area button {
-            min-height: 42px;
-            margin-left: 0;
-            border-radius: 13px;
-            background: linear-gradient(135deg, #6a11cb, #2575fc);
-        }
-        .chat-input-area input { flex: 1 1 150px; }
-        .chat-input-area .tool-button {
-            flex: 0 0 42px;
-            width: 42px;
-            padding: 0;
-            border: 1px solid #cfe4df;
-            background: #eff8f5;
-            color: #087f78;
-            font-size: 19px;
-        }
-        .chat-input-area .tool-button:hover { background: #e2f2ed; }
-        .chat-input-area .tool-button[aria-pressed="true"] {
-            border-color: #b42318;
-            background: #fff1f0;
-            color: #b42318;
-        }
-        .chat-input-area .send-button { flex: 0 0 auto; }
-        .tool-status {
-            flex: 1 0 100%;
-            min-height: 0;
-            color: #526b65;
-            font-size: 12px;
-        }
-        .tool-status:empty { display: none; }
-        .message-action, .pharmacy-card {
-            display: grid;
-            gap: 8px;
-            margin-top: 8px;
-        }
-        .message-action input, .pharmacy-search-form input {
-            width: 100%;
-            min-width: 0;
-            padding: 9px 10px;
-            border: 1px solid #cbded8;
-            border-radius: 10px;
-            background: #fff;
-            color: var(--health-ink);
-        }
-        .message-action button, .pharmacy-search-form button {
-            min-height: 38px;
-            padding: 8px 12px;
-            border: 0;
-            border-radius: 10px;
-            background: linear-gradient(135deg, #087f78, #20a18c);
-            color: white;
-            cursor: pointer;
-            font-weight: 700;
-        }
-        .message-action button:disabled, .pharmacy-search-form button:disabled {
-            cursor: wait;
-            opacity: .65;
-        }
-        .message-error { border-color: #f2c5c2; background: #fff5f4; color: #7d2420; }
-        .message-retry {
-            min-height: 34px;
-            padding: 6px 11px;
-            border: 1px solid #d5e2fb;
-            border-radius: 9px;
-            background: #fff;
-            color: #315fb1;
-            cursor: pointer;
-            font-weight: 700;
-        }
-        .pharmacy-search-form { display: grid; gap: 8px; margin-top: 9px; }
-        .pharmacy-results { display: grid; gap: 8px; margin-top: 10px; }
-        .pharmacy-card {
-            padding: 10px;
-            border: 1px solid #d7e9e4;
-            border-radius: 12px;
-            background: #fff;
-        }
-        .pharmacy-card a { color: #087f78; font-weight: 600; }
-        .medical-safety-note { color: #6a5540; font-size: 12px; }
-        button, input { font: inherit; }
-        button:focus-visible, input:focus-visible {
-            outline: 3px solid #f3b84b;
-            outline-offset: 2px;
-        }
-        .games-toggle {
-            position: absolute;
-            z-index: 4;
-            top: 61px;
-            left: 12px;
-            padding: 6px 10px;
-            border: 1px solid #bbdefb;
-            border-radius: 16px;
-            background: linear-gradient(135deg, #6a11cb, #2575fc);
-            color: #fff;
-            cursor: pointer;
-            font-size: 12px;
-            font-weight: 700;
-            box-shadow: 0 2px 8px rgba(0,0,0,.1);
-        }
-        .games-toggle:hover { background: linear-gradient(135deg, #5b0db1, #1e63d7); }
-        .game-overlay {
-            position: absolute;
-            z-index: 7;
-            inset: 105px 12px 70px;
-            overflow-y: auto;
-            padding: 18px;
-            border: 1px solid var(--health-border);
-            border-radius: 20px;
-            background: rgba(255,255,255,.98);
-            box-shadow: 0 12px 36px rgba(23,59,66,.2);
-        }
-        .game-overlay[hidden] { display: none; }
-        .game-heading {
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 12px;
-            margin-bottom: 16px;
-        }
-        .game-heading h2 { margin: 0 0 4px; font-size: 20px; }
-        .game-heading p, .game-intro {
-            margin: 0;
-            color: #607976;
-            font-size: 13px;
-            line-height: 1.5;
-        }
-        .game-close, .game-secondary, .game-choice, .match-option {
-            border: 1px solid #d5e2fb;
-            border-radius: 12px;
-            background: #fff;
-            color: var(--health-ink);
-            cursor: pointer;
-        }
-        .game-close {
-            flex: 0 0 auto;
-            width: 34px;
-            height: 34px;
-            font-size: 20px;
-        }
-        .game-cards { display: grid; gap: 10px; margin-top: 16px; }
-        .memory-grid {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 8px;
-        }
-        .memory-card {
-            min-height: 76px;
-            padding: 9px;
-            border: 1px solid #d5e2fb;
-            border-radius: 12px;
-            background: linear-gradient(135deg, #6a11cb, #2575fc);
-            color: #fff;
-            cursor: pointer;
-            font-size: 13px;
-            font-weight: 700;
-            overflow-wrap: anywhere;
-        }
-        .memory-card.selected, .memory-card.matched {
-            border-color: #a9c5fa;
-            background: #eef4ff;
-            color: #315fb1;
-        }
-        .memory-card.matched { cursor: default; }
-        .plate-builder {
-            display: grid;
-            gap: 8px;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-        .plate-group {
-            min-height: 64px;
-            padding: 10px;
-            border: 1px solid #d5e2fb;
-            border-radius: 12px;
-            background: #f7f9ff;
-            color: #315fb1;
-            cursor: pointer;
-            font-weight: 700;
-        }
-        .plate-group.selected { border-color: #2575fc; background: #eef4ff; }
-        .game-stats {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 8px;
-            margin-top: 14px;
-        }
-        .game-stat {
-            padding: 10px 12px;
-            border: 1px solid #dceee7;
-            border-radius: 13px;
-            background: linear-gradient(135deg, #f3fbf7, #f4fafc);
-        }
-        .game-stat strong { display: block; color: #315fb1; font-size: 17px; }
-        .game-stat span { color: #607976; font-size: 11px; }
-        .game-search {
-            width: 100%;
-            min-height: 40px;
-            margin-top: 12px;
-            padding: 9px 12px;
-            border: 1px solid var(--health-border);
-            border-radius: 12px;
-            background: #fff;
-            color: var(--health-ink);
-        }
-        .game-search-status {
-            min-height: 18px;
-            margin: 5px 2px 0;
-            color: #607976;
-            font-size: 11px;
-        }
-        .game-settings {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 8px;
-            margin-top: 12px;
-        }
-        .game-settings label {
-            color: #607976;
-            font-size: 12px;
-            font-weight: 700;
-        }
-        .game-settings select {
-            min-height: 36px;
-            padding: 6px 9px;
-            border: 1px solid var(--health-border);
-            border-radius: 10px;
-            background: #fff;
-            color: var(--health-ink);
-        }
-        .game-categories { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-        .game-category {
-            padding: 6px 10px;
-            border: 1px solid #d5e2fb;
-            border-radius: 99px;
-            background: #fff;
-            color: #315fb1;
-            cursor: pointer;
-            font-size: 11px;
-            font-weight: 700;
-        }
-        .game-category[aria-pressed="true"] { border-color: #2575fc; background: #eef4ff; color: #315fb1; }
-        .daily-challenge {
-            display: grid;
-            gap: 7px;
-            margin-top: 14px;
-            padding: 13px;
-            border: 1px solid #d5e2fb;
-            border-radius: 15px;
-            background: linear-gradient(135deg, #f1f5ff, #f8f6ff);
-        }
-        .daily-challenge h3 { margin: 0; color: #315fb1; font-size: 14px; }
-        .daily-challenge p { margin: 0; color: #526787; font-size: 12px; line-height: 1.4; }
-        .game-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-        .game-badge {
-            padding: 5px 8px;
-            border: 1px solid #f0d88d;
-            border-radius: 99px;
-            background: #fff9e6;
-            color: #725b18;
-            font-size: 11px;
-            font-weight: 700;
-        }
-        .game-storage-warning {
-            margin: 10px 0 0;
-            padding: 8px 10px;
-            border-radius: 10px;
-            background: #fff4e5;
-            color: #79551f;
-            font-size: 12px;
-        }
-        .game-card {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            width: 100%;
-            padding: 13px;
-            border: 1px solid #d5e2fb;
-            border-radius: 15px;
-            background: #f7f9ff;
-            color: var(--health-ink);
-            cursor: pointer;
-            text-align: left;
-            transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
-        }
-        .game-card[hidden] { display: none; }
-        .game-card:hover {
-            transform: translateY(-2px);
-            background: #eef4ff;
-            box-shadow: 0 6px 16px rgba(23,59,66,.08);
-        }
-        .game-card:focus-visible, .game-choice:focus-visible, .match-option:focus-visible {
-            outline: 3px solid #f3b84b;
-            outline-offset: 2px;
-        }
-        .game-card-icon {
-            display: grid;
-            flex: 0 0 42px;
-            width: 42px;
-            height: 42px;
-            place-items: center;
-            border-radius: 13px;
-            background: #e7edff;
-            font-size: 21px;
-        }
-        .game-card-copy { display: grid; gap: 3px; }
-        .game-card-copy strong { font-size: 14px; }
-        .game-card-copy span { color: #607976; font-size: 12px; }
-        .game-round { display: grid; gap: 12px; }
-        .game-progress {
-            color: #54746f;
-            font-size: 12px;
-            font-weight: 700;
-        }
-        .game-question {
-            margin: 0;
-            font-size: 17px;
-            line-height: 1.45;
-        }
-        .game-choices { display: grid; gap: 8px; }
-        .game-choice, .match-option {
-            width: 100%;
-            padding: 11px 12px;
-            text-align: left;
-            transition: background .15s ease, border-color .15s ease;
-        }
-        .game-choice:hover, .match-option:hover { background: #e3f2fd; border-color: #bbdefb; }
-        .game-choice.correct, .match-option.matched { border-color: #a9c5fa; background: #eef4ff; color: #315fb1; }
-        .game-choice.incorrect { border-color: #e5a1a1; background: #fff0ef; color: #8c3737; }
-        .game-feedback { min-height: 22px; color: #416a62; font-size: 13px; }
-        .game-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-        .game-primary, .game-secondary {
-            min-height: 40px;
-            padding: 9px 13px;
-            font-weight: 700;
-        }
-        .game-primary { border: 0; border-radius: 12px; background: linear-gradient(135deg, #6a11cb, #2575fc); color: #fff; cursor: pointer; }
-        .game-primary:hover { background: linear-gradient(135deg, #5b0db1, #1e63d7); }
-        .game-secondary:hover, .game-close:hover { background: #e3f2fd; }
-        .game-result { padding: 16px; border-radius: 15px; background: #eef4ff; text-align: center; }
-        .game-result strong { display: block; margin-bottom: 5px; font-size: 20px; }
-        .flashcard {
-            display: grid;
-            width: 100%;
-            min-height: 170px;
-            place-items: center;
-            padding: 22px;
-            border: 1px solid #d5e2fb;
-            border-radius: 20px;
-            background: linear-gradient(135deg, #f1f5ff, #f8f6ff);
-            color: #315fb1;
-            cursor: pointer;
-            text-align: center;
-        }
-        .flashcard strong { font-size: 19px; line-height: 1.45; }
-        .flashcard span { align-self: end; color: #607398; font-size: 12px; }
-        .body-map-grid {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            grid-template-rows: repeat(5, auto);
-            gap: 8px;
-            max-width: 430px;
-            margin: 8px auto;
-        }
-        .body-map-button {
-            min-height: 42px;
-            padding: 7px;
-            border: 1px solid #cbdafa;
-            border-radius: 12px;
-            background: #f5f7ff;
-            color: #315fb1;
-            cursor: pointer;
-            font-size: 12px;
-            font-weight: 700;
-        }
-        .body-map-button[aria-pressed="true"] { background: #e7edff; outline: 2px solid #7d9de8; }
-        .body-map-brain { grid-column: 2; grid-row: 1; }
-        .body-map-lungs { grid-column: 1 / 3; grid-row: 2; }
-        .body-map-heart { grid-column: 3; grid-row: 2; }
-        .body-map-stomach { grid-column: 2; grid-row: 3; }
-        .body-map-kidneys { grid-column: 1 / 3; grid-row: 4; }
-        .body-map-skin { grid-column: 2; grid-row: 5; }
-        .body-map-info {
-            min-height: 76px;
-            padding: 12px;
-            border: 1px solid var(--health-border);
-            border-radius: 14px;
-            background: #f7fbf9;
-            color: #416a62;
-            font-size: 13px;
-            line-height: 1.5;
-        }
-        .body-map-info strong { display: block; margin-bottom: 4px; color: var(--health-ink); }
-        .match-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-        .match-column { display: grid; align-content: start; gap: 7px; }
-        .match-column h3 { margin: 0 0 2px; color: #54746f; font-size: 12px; }
-        .match-option { font-size: 12px; }
-        .match-option.selected { outline: 2px solid #2575fc; background: #eef4ff; }
-        .match-option[disabled] { cursor: default; opacity: .8; }
-        .route-options, .letter-bank { display: flex; flex-wrap: wrap; gap: 8px; }
-        .route-option, .letter-tile {
-            min-height: 40px;
-            padding: 9px 12px;
-            border: 1px solid #d5e2fb;
-            border-radius: 12px;
-            background: #fff;
-            color: var(--health-ink);
-            cursor: pointer;
-            font-weight: 600;
-        }
-        .route-option:hover, .letter-tile:hover { border-color: #bbdefb; background: #e3f2fd; }
-        .route-option[disabled], .letter-tile[disabled] { cursor: default; opacity: .45; }
-        .letter-tile { min-width: 42px; font-size: 17px; }
-        .scramble-answer {
-            min-height: 44px;
-            padding: 10px 12px;
-            border: 1px dashed #9dc9bc;
-            border-radius: 12px;
-            background: #f7fbf9;
-            font-size: 18px;
-            font-weight: 700;
-            letter-spacing: .16em;
-        }
-        .game-progress-track {
-            height: 7px;
-            overflow: hidden;
-            border-radius: 99px;
-            background: #e8f0ed;
-        }
-        .game-progress-track span {
-            display: block;
+        html, body {
             height: 100%;
-            border-radius: inherit;
-            background: linear-gradient(90deg, #6a11cb, #2575fc);
-            transition: width .2s ease;
+            margin: 0;
+            padding: 0;
         }
-        .watermark { color: #71817e; }
-        @media (max-width: 520px) {
-            body { padding: 0; }
-            .chat-container {
-                height: 100vh;
-                height: 100dvh;
-                max-height: none;
-                border: 0;
-                border-radius: 0;
-            }
-            .game-overlay { inset: 105px 8px 68px; padding: 14px; }
-            .memory-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-            .chat-messages { padding: 16px 12px; }
-        }
-        @media (min-width: 560px) {
-            .game-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        }
-        @media (prefers-reduced-motion: reduce) {
-            *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
-        }
+
         body {
             position: relative;
             isolation: isolate;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            min-height: 100dvh;
+            padding: 16px;
             overflow: hidden;
-            color: #e6f4ff;
-            background: #070b16;
-            animation: none;
+            color: var(--nexa-text);
+            background: var(--nexa-bg);
         }
-        body::before, body::after {
+
+        body::before,
+        body::after {
             position: fixed;
             z-index: -1;
             inset: -20%;
             pointer-events: none;
             content: "";
         }
+
         body::before {
             background:
-                radial-gradient(ellipse at 18% 28%, rgba(0, 224, 255, .2), transparent 34%),
-                radial-gradient(ellipse at 78% 24%, rgba(111, 77, 255, .23), transparent 36%),
-                radial-gradient(ellipse at 65% 82%, rgba(0, 164, 190, .16), transparent 32%),
-                linear-gradient(135deg, #070b16, #10152a 52%, #080c18);
-            background-size: 150% 150%;
+                radial-gradient(ellipse at 18% 26%, rgba(0, 212, 255, 0.19), transparent 36%),
+                radial-gradient(ellipse at 82% 22%, rgba(56, 98, 255, 0.24), transparent 38%),
+                radial-gradient(ellipse at 65% 84%, rgba(0, 148, 214, 0.15), transparent 34%),
+                linear-gradient(135deg, #050914, #0c1429 52%, #060a16);
+            background-size: 145% 145%;
             animation: nexaAurora 22s ease-in-out infinite alternate;
         }
+
         body::after {
             inset: 0;
-            opacity: .18;
+            opacity: 0.15;
             background-image:
-                linear-gradient(rgba(111, 185, 218, .11) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(111, 185, 218, .11) 1px, transparent 1px);
+                linear-gradient(rgba(111, 185, 218, 0.13) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(111, 185, 218, 0.13) 1px, transparent 1px);
             background-size: 48px 48px;
-            mask-image: linear-gradient(to bottom, black, transparent 95%);
+            mask-image: linear-gradient(to bottom, black, transparent 92%);
         }
+
         @keyframes nexaAurora {
             from { transform: translate3d(-2%, -1%, 0) scale(1); }
-            to { transform: translate3d(2%, 1%, 0) scale(1.08); }
+            to { transform: translate3d(2%, 1%, 0) scale(1.07); }
         }
+
+        button, input, textarea {
+            font: inherit;
+        }
+
+        button:focus-visible,
+        input:focus-visible,
+        textarea:focus-visible,
+        a:focus-visible {
+            outline: 2px solid var(--nexa-cyan);
+            outline-offset: 2px;
+        }
+
+        /* --- Main Chat Container --- */
         .chat-container {
-            color: #e6f4ff;
-            border: 1px solid rgba(98, 182, 216, .3);
-            background: rgba(11, 17, 32, .91);
-            box-shadow: 0 24px 80px rgba(0, 0, 0, .48), 0 0 42px rgba(27, 176, 214, .09);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            width: min(100%, 760px);
+            height: min(860px, calc(100vh - 32px));
+            height: min(860px, calc(100dvh - 32px));
+            overflow: hidden;
+            border: 1px solid var(--nexa-border);
+            border-radius: var(--nexa-radius);
+            background: var(--nexa-surface);
+            box-shadow: var(--nexa-shadow);
+            backdrop-filter: blur(18px);
         }
+
+        /* --- Header --- */
         .chat-header {
-            border-bottom: 1px solid rgba(98, 182, 216, .22);
-            background: linear-gradient(115deg, rgba(13, 30, 52, .98), rgba(27, 26, 62, .98));
+            display: flex;
+            flex: 0 0 auto;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            min-height: 72px;
+            padding: 12px 18px;
+            border-bottom: 1px solid var(--nexa-border);
+            background: linear-gradient(115deg, rgba(10, 24, 46, 0.98), rgba(20, 26, 58, 0.98));
         }
+
+        .brand-lockup {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+        }
+
         .brand-mark {
-            width: 48px;
-            height: 48px;
-            border-color: rgba(88, 229, 255, .45);
-            background: linear-gradient(145deg, rgba(0, 224, 255, .16), rgba(120, 86, 255, .2));
-            color: #6deaff;
-            animation: nexaLogoFloat 3.2s ease-in-out infinite;
+            display: grid;
+            flex: 0 0 46px;
+            width: 46px;
+            height: 46px;
+            place-items: center;
+            border: 1px solid rgba(92, 225, 255, 0.45);
+            border-radius: 14px;
+            background: linear-gradient(145deg, rgba(0, 212, 255, 0.16), rgba(37, 99, 235, 0.25));
+            animation: nexaLogoFloat 3.4s ease-in-out infinite;
         }
+
         .nexa-logo {
-            width: 42px;
-            height: 42px;
+            width: 38px;
+            height: 38px;
             overflow: visible;
-            filter: drop-shadow(0 0 8px rgba(67, 225, 255, .3));
+            filter: drop-shadow(0 0 8px rgba(67, 225, 255, 0.35));
         }
+
         .nexa-logo-eye {
             transform-box: fill-box;
             transform-origin: center;
             animation: nexaLogoBlink 5s ease-in-out infinite;
         }
-        .nexa-logo-eye:last-of-type { animation-delay: .08s; }
+
+        .nexa-logo-eye:last-of-type { animation-delay: 0.08s; }
+
         .nexa-logo-signal {
             transform-box: fill-box;
             transform-origin: center;
             animation: nexaLogoSignal 1.8s ease-in-out infinite;
         }
+
         @keyframes nexaLogoFloat {
             0%, 100% { transform: translateY(0); }
             50% { transform: translateY(-2px); }
         }
+
         @keyframes nexaLogoBlink {
             0%, 43%, 47%, 100% { transform: scaleY(1); }
-            45% { transform: scaleY(.12); }
+            45% { transform: scaleY(0.12); }
         }
+
         @keyframes nexaLogoSignal {
-            0%, 100% { opacity: .7; }
-            50% { opacity: 1; filter: drop-shadow(0 0 5px #67efff); }
+            0%, 100% { opacity: 0.72; }
+            50% { opacity: 1; filter: drop-shadow(0 0 6px #67efff); }
         }
-        .brand-subtitle { color: #9eb8ce; }
-        .chat-disclaimer {
-            border-color: rgba(238, 191, 99, .2);
-            background: rgba(112, 78, 28, .2);
-            color: #f1d8a8;
+
+        .brand-copy {
+            display: grid;
+            gap: 2px;
+            min-width: 0;
         }
-        .chat-messages { scrollbar-color: #31516b transparent; }
+
+        .brand-name-row {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+
+        .brand-name {
+            font-size: 16px;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            color: #fff;
+        }
+
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #22d3ee;
+            box-shadow: 0 0 8px rgba(34, 211, 238, 0.75);
+        }
+
+        .status-dot.warn {
+            background: #f59e0b;
+            box-shadow: 0 0 8px rgba(245, 158, 11, 0.65);
+        }
+
+        .brand-subtitle {
+            color: var(--nexa-muted);
+            font-size: 11px;
+            font-weight: 500;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .header-actions {
+            display: flex;
+            flex: 0 0 auto;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .header-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            height: 34px;
+            padding: 0 11px;
+            border: 1px solid rgba(148, 184, 218, 0.28);
+            border-radius: 10px;
+            background: rgba(16, 28, 50, 0.75);
+            color: #d6e9fb;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+        }
+
+        .header-btn:hover {
+            border-color: rgba(92, 225, 255, 0.52);
+            background: rgba(24, 43, 74, 0.92);
+            color: #fff;
+        }
+
+        .header-btn.active {
+            border-color: var(--nexa-blue-bright);
+            background: rgba(29, 117, 242, 0.28);
+            color: #fff;
+            box-shadow: 0 0 16px rgba(29, 117, 242, 0.28);
+        }
+
+        .header-btn svg {
+            width: 14px;
+            height: 14px;
+            flex: 0 0 auto;
+        }
+
+        .chat-banner {
+            display: flex;
+            flex: 0 0 auto;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 7px 18px;
+            border-bottom: 1px solid rgba(98, 182, 216, 0.12);
+            background: rgba(10, 20, 38, 0.6);
+            color: var(--nexa-muted);
+            font-size: 11px;
+        }
+
+        .chat-banner strong {
+            color: #b7d7f4;
+            font-weight: 600;
+        }
+
+        .banner-voice-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            border: 1px solid rgba(98, 182, 216, 0.22);
+            background: rgba(29, 117, 242, 0.12);
+            color: #93d6ff;
+            font-size: 10px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .banner-voice-badge.fallback {
+            border-color: rgba(245, 158, 11, 0.3);
+            background: rgba(245, 158, 11, 0.12);
+            color: #fcd38d;
+        }
+
+        /* --- Messages Area --- */
+        .chat-messages {
+            flex: 1 1 auto;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            padding: 20px 18px 18px;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            scrollbar-width: thin;
+            scrollbar-color: #2b4664 transparent;
+        }
+
+        .chat-messages::-webkit-scrollbar { width: 6px; }
+        .chat-messages::-webkit-scrollbar-track { background: transparent; }
+        .chat-messages::-webkit-scrollbar-thumb {
+            border-radius: 999px;
+            background: rgba(100, 155, 205, 0.32);
+        }
+
+        .message-row {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            max-width: 86%;
+            animation: nexaMsgIn 0.22s ease-out;
+        }
+
+        .message-row.user { align-self: flex-end; align-items: flex-end; }
+        .message-row.bot { align-self: flex-start; align-items: flex-start; }
+
+        @keyframes nexaMsgIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message {
+            padding: 12px 15px;
+            border-radius: 18px;
+            font-size: 14.5px;
+            line-height: 1.56;
+            word-wrap: break-word;
+            overflow-wrap: anywhere;
+        }
+
         .bot-message {
-            border-color: rgba(101, 185, 220, .2);
-            background: rgba(24, 37, 56, .88);
-            color: #dcedf8;
+            border: 1px solid rgba(98, 182, 216, 0.2);
+            border-bottom-left-radius: 6px;
+            background: rgba(20, 32, 52, 0.88);
+            color: #e4f0fb;
         }
-        .medical-safety-note { color: #e4cda9; }
+
         .user-message {
-            background: linear-gradient(135deg, #087f9d, #5749c9);
+            border: 1px solid rgba(96, 165, 250, 0.28);
+            border-bottom-right-radius: 6px;
+            background: linear-gradient(135deg, #0d6efd, #1b56d6 65%, #3743b8);
+            color: #ffffff;
+            white-space: pre-wrap;
+        }
+
+        .message-error {
+            border-color: rgba(244, 114, 128, 0.42);
+            background: rgba(88, 22, 34, 0.65);
+            color: #ffd5da;
+        }
+
+        .message p { margin: 0 0 8px; }
+        .message p:last-child { margin-bottom: 0; }
+        .message a {
+            color: #6fd3ff;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+        .message code {
+            padding: 1px 5px;
+            border-radius: 6px;
+            background: rgba(0, 0, 0, 0.34);
+            color: #8fe8ff;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 12.8px;
+        }
+        .message pre {
+            margin: 8px 0;
+            padding: 11px 12px;
+            overflow-x: auto;
+            border: 1px solid rgba(98, 182, 216, 0.2);
+            border-radius: 12px;
+            background: rgba(4, 10, 20, 0.78);
+        }
+        .message pre code {
+            padding: 0;
+            background: none;
+            color: #d8eeff;
+            font-size: 12.5px;
+        }
+
+        .message-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding-left: 4px;
+        }
+
+        .msg-action-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 9px;
+            border: 1px solid rgba(98, 182, 216, 0.18);
+            border-radius: 999px;
+            background: rgba(14, 26, 46, 0.62);
+            color: #8db3d4;
+            font-size: 11px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+        }
+
+        .msg-action-btn:hover {
+            border-color: rgba(92, 225, 255, 0.45);
+            background: rgba(24, 42, 72, 0.85);
+            color: #eaf4ff;
+        }
+
+        .msg-action-btn.playing {
+            border-color: var(--nexa-blue-bright);
+            background: rgba(29, 117, 242, 0.25);
             color: #fff;
         }
-        .typing-indicator, .watermark { color: #8da7bd; }
-        .chat-input-area {
-            border-color: rgba(98, 182, 216, .2);
-            background: rgba(10, 16, 29, .96);
+
+        .msg-action-btn svg {
+            width: 12px;
+            height: 12px;
         }
-        .chat-input-area input {
-            border-color: #2a435b;
-            background: #101b2c;
-            color: #e6f4ff;
+
+        .msg-meta {
+            color: rgba(147, 172, 196, 0.68);
+            font-size: 10.5px;
         }
-        .chat-input-area input::placeholder { color: #8aa0b4; }
-        .tool-status { color: #a7bfd2; }
-        .chat-input-area .tool-button {
-            border-color: #31556a;
-            background: #112536;
-            color: #77e7f2;
+
+        .nexa-preview-image,
+        .nexa-generated-image {
+            display: block;
+            max-width: min(100%, 360px);
+            max-height: 360px;
+            margin-top: 9px;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            object-fit: contain;
+            background: rgba(0, 0, 0, 0.25);
         }
-        .chat-input-area .send-button {
-            background: linear-gradient(135deg, #087f9d, #5749c9);
+
+        .generated-image-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 10px;
         }
-        .quick-chips, .question-browser, .question-browser-toggle, .games-toggle, .game-overlay { display: none !important; }
-        .games-toggle {
-            border-color: rgba(97, 199, 223, .4);
-            background: linear-gradient(135deg, #087f9d, #5749c9);
+
+        .generated-image-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            border: 1px solid rgba(92, 225, 255, 0.35);
+            border-radius: 10px;
+            background: rgba(29, 117, 242, 0.22);
+            color: #eaf4ff;
+            font-size: 12px;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+
+        .generated-image-btn:hover {
+            background: rgba(29, 117, 242, 0.42);
+            border-color: var(--nexa-cyan);
+        }
+
+        .search-results-list {
+            display: grid;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .search-result-card {
+            display: grid;
+            gap: 3px;
+            padding: 10px 12px;
+            border: 1px solid rgba(98, 182, 216, 0.22);
+            border-radius: 12px;
+            background: rgba(9, 17, 32, 0.72);
+            text-decoration: none;
+            transition: border-color 0.15s ease, background 0.15s ease;
+        }
+
+        .search-result-card:hover {
+            border-color: var(--nexa-blue-bright);
+            background: rgba(16, 30, 56, 0.9);
+        }
+
+        .search-result-title {
+            color: #7cc4ff;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .search-result-url {
+            color: #7191af;
+            font-size: 11px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .search-result-snippet {
+            color: #c5daee;
+            font-size: 12px;
+            line-height: 1.45;
+        }
+
+        /* --- Typing Indicator --- */
+        .typing-indicator {
+            display: none;
+            align-items: center;
+            gap: 8px;
+            flex: 0 0 auto;
+            padding: 0 20px 8px;
+            color: #96bcdb;
+            font-size: 12px;
+        }
+
+        .typing-indicator.visible { display: flex; }
+
+        .typing-dots {
+            display: inline-flex;
+            gap: 4px;
+        }
+
+        .typing-dots span {
+            width: 5px;
+            height: 5px;
+            border-radius: 50%;
+            background: var(--nexa-cyan);
+            animation: nexaTyping 1.2s ease-in-out infinite;
+        }
+        .typing-dots span:nth-child(2) { animation-delay: 0.16s; }
+        .typing-dots span:nth-child(3) { animation-delay: 0.32s; }
+
+        @keyframes nexaTyping {
+            0%, 80%, 100% { transform: scale(0.7); opacity: 0.45; }
+            40% { transform: scale(1.1); opacity: 1; }
+        }
+
+        /* --- Image Attachment Preview Bar --- */
+        .attachment-preview {
+            display: none;
+            align-items: center;
+            gap: 10px;
+            margin: 0 14px 8px;
+            padding: 8px 10px;
+            border: 1px solid rgba(92, 225, 255, 0.28);
+            border-radius: 14px;
+            background: rgba(16, 29, 52, 0.88);
+        }
+
+        .attachment-preview.visible { display: flex; }
+
+        .attachment-thumb {
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+            object-fit: cover;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            flex: 0 0 44px;
+        }
+
+        .attachment-info {
+            display: grid;
+            gap: 2px;
+            min-width: 0;
+            flex: 1 1 auto;
+        }
+
+        .attachment-name {
+            color: #eaf4ff;
+            font-size: 12.5px;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .attachment-meta {
+            color: var(--nexa-muted);
+            font-size: 11px;
+        }
+
+        .attachment-remove {
+            display: grid;
+            place-items: center;
+            width: 28px;
+            height: 28px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.06);
+            color: #d7e7f7;
+            cursor: pointer;
+            font-size: 16px;
+            line-height: 1;
+        }
+
+        .attachment-remove:hover {
+            background: rgba(225, 54, 86, 0.35);
+            border-color: rgba(225, 54, 86, 0.65);
             color: #fff;
         }
+
+        /* --- Composer Wrapper & Pill Input Bar (Matches Reference Image 1) --- */
+        .chat-composer {
+            flex: 0 0 auto;
+            padding: 8px 14px 12px;
+            border-top: 1px solid rgba(98, 182, 216, 0.14);
+            background: rgba(8, 14, 28, 0.96);
+        }
+
+        .chat-input-pill {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 58px;
+            padding: 6px 7px 6px 18px;
+            border: 1px solid rgba(114, 152, 194, 0.24);
+            border-radius: 999px;
+            background: rgba(26, 36, 54, 0.92);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 26px rgba(0, 0, 0, 0.28);
+            transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+        }
+
+        .chat-input-pill:focus-within {
+            border-color: rgba(59, 154, 255, 0.65);
+            background: rgba(28, 40, 60, 0.98);
+            box-shadow: 0 0 0 3px rgba(29, 117, 242, 0.18), 0 10px 30px rgba(0, 0, 0, 0.32);
+        }
+
+        .chat-input-pill input[type="text"] {
+            flex: 1 1 auto;
+            min-width: 0;
+            height: 40px;
+            padding: 0 4px;
+            border: 0;
+            outline: none;
+            background: transparent;
+            color: #f0f7ff;
+            font-size: 14.5px;
+        }
+
+        .chat-input-pill input[type="text"]::placeholder {
+            color: #8ea3ba;
+        }
+
+        .composer-actions {
+            display: flex;
+            flex: 0 0 auto;
+            align-items: center;
+            gap: 5px;
+        }
+
+        /* Icon buttons inside pill (Camera & Mic) */
+        .pill-icon-btn {
+            display: grid;
+            place-items: center;
+            width: 38px;
+            height: 38px;
+            padding: 0;
+            border: 0;
+            border-radius: 50%;
+            background: transparent;
+            color: #b8cbe0;
+            cursor: pointer;
+            transition: background 0.16s ease, color 0.16s ease, transform 0.14s ease;
+        }
+
+        .pill-icon-btn:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.08);
+            color: #ffffff;
+        }
+
+        .pill-icon-btn:active:not(:disabled) {
+            transform: scale(0.94);
+        }
+
+        .pill-icon-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .pill-icon-btn svg {
+            width: 20px;
+            height: 20px;
+        }
+
+        .pill-icon-btn.recording {
+            background: rgba(225, 54, 86, 0.24);
+            color: #ff6b84;
+            box-shadow: 0 0 0 0 rgba(225, 54, 86, 0.45);
+            animation: nexaMicPulse 1.4s ease-out infinite;
+        }
+
+        @keyframes nexaMicPulse {
+            0% { box-shadow: 0 0 0 0 rgba(225, 54, 86, 0.45); }
+            70% { box-shadow: 0 0 0 9px rgba(225, 54, 86, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(225, 54, 86, 0); }
+        }
+
+        /* NEW CIRCULAR BLUE VOICE CALL BUTTON (Inside Input Bar!) */
+        .voice-call-btn {
+            position: relative;
+            display: grid;
+            place-items: center;
+            width: 44px;
+            height: 44px;
+            margin-left: 2px;
+            padding: 0;
+            border: 1px solid rgba(125, 200, 255, 0.45);
+            border-radius: 50%;
+            background: linear-gradient(145deg, #2584ff, #1463db 68%, #0c4db8);
+            color: #ffffff;
+            cursor: pointer;
+            box-shadow: 0 0 18px rgba(29, 117, 242, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+            transition: transform 0.16s ease, box-shadow 0.18s ease, filter 0.16s ease;
+        }
+
+        .voice-call-btn:hover {
+            transform: scale(1.06);
+            box-shadow: 0 0 26px rgba(59, 154, 255, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+            filter: brightness(1.06);
+        }
+
+        .voice-call-btn:active {
+            transform: scale(0.95);
+        }
+
+        .voice-call-btn svg {
+            width: 22px;
+            height: 22px;
+        }
+
+        /* Crisp White Circular Send Button (Matches Reference Image 1) */
+        .send-button {
+            display: grid;
+            place-items: center;
+            width: 44px;
+            height: 44px;
+            margin-left: 2px;
+            padding: 0;
+            border: 0;
+            border-radius: 50%;
+            background: #f5f9ff;
+            color: #0b1426;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+            transition: transform 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+        }
+
+        .send-button:hover:not(:disabled) {
+            background: #ffffff;
+            transform: scale(1.05);
+        }
+
+        .send-button:active:not(:disabled) {
+            transform: scale(0.94);
+        }
+
+        .send-button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .send-button svg {
+            width: 20px;
+            height: 20px;
+        }
+
+        .tool-status {
+            min-height: 16px;
+            margin-top: 6px;
+            padding: 0 12px;
+            color: #8eb0cf;
+            font-size: 11.5px;
+            line-height: 1.35;
+        }
+
+        .tool-status:empty { display: none; }
+        .tool-status.error { color: #ff99a8; }
+
+        .composer-hint {
+            margin-top: 5px;
+            padding: 0 12px;
+            color: rgba(142, 176, 207, 0.62);
+            font-size: 10.5px;
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .composer-hint code {
+            color: rgba(124, 204, 255, 0.85);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 10px;
+        }
+
+        /* ==============================================================
+           FULL-SCREEN NEXA VOICE CALL OVERLAY (Matches Reference Image 2)
+           ============================================================== */
+        .voice-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            padding: max(22px, env(safe-area-inset-top)) 22px max(34px, env(safe-area-inset-bottom));
+            background:
+                radial-gradient(circle at 50% 42%, rgba(20, 96, 214, 0.24), rgba(5, 11, 24, 0.96) 56%),
+                linear-gradient(180deg, #030712 0%, #050d1e 52%, #030712 100%);
+            color: #f0f7ff;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transition: opacity 0.26s ease, visibility 0.26s ease;
+        }
+
+        .voice-overlay.open {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+        }
+
+        .voice-overlay[data-state="speaking"] {
+            background:
+                radial-gradient(circle at 50% 42%, rgba(29, 132, 255, 0.34), rgba(5, 11, 24, 0.96) 58%),
+                linear-gradient(180deg, #030712 0%, #06122b 52%, #030712 100%);
+        }
+
+        .voice-overlay[data-state="thinking"] {
+            background:
+                radial-gradient(circle at 50% 42%, rgba(56, 189, 248, 0.22), rgba(5, 11, 24, 0.97) 55%),
+                linear-gradient(180deg, #030712 0%, #071124 52%, #030712 100%);
+        }
+
+        .voice-overlay[data-state="muted"] {
+            background:
+                radial-gradient(circle at 50% 42%, rgba(71, 85, 105, 0.18), rgba(5, 9, 18, 0.98) 56%),
+                linear-gradient(180deg, #03060f 0%, #070d18 52%, #03060f 100%);
+        }
+
+        .voice-overlay[data-state="error"] {
+            background:
+                radial-gradient(circle at 50% 42%, rgba(225, 54, 86, 0.2), rgba(5, 9, 18, 0.98) 56%),
+                linear-gradient(180deg, #040711 0%, #100c1a 52%, #040711 100%);
+        }
+
+        /* Top bar */
+        .voice-topbar {
+            width: 100%;
+            max-width: 900px;
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .voice-top-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #4aa3ff;
+        }
+
+        .voice-top-left svg { width: 20px; height: 20px; }
+
+        .voice-top-title {
+            font-size: 13px;
+            font-weight: 600;
+            letter-spacing: 0.18em;
+            color: #c5dcf3;
+            text-align: center;
+            text-transform: uppercase;
+        }
+
+        .voice-top-right {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 10px;
+        }
+
+        .voice-engine-pill {
+            padding: 4px 10px;
+            border: 1px solid rgba(92, 180, 255, 0.28);
+            border-radius: 999px;
+            background: rgba(20, 44, 82, 0.55);
+            color: #9dd4ff;
+            font-size: 11px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .voice-engine-pill.fallback {
+            border-color: rgba(245, 158, 11, 0.35);
+            background: rgba(120, 74, 10, 0.28);
+            color: #fcd38d;
+        }
+
+        .voice-signal-icon {
+            display: flex;
+            align-items: flex-end;
+            gap: 2.5px;
+            height: 16px;
+        }
+
+        .voice-signal-icon span {
+            width: 3px;
+            border-radius: 2px;
+            background: #3898ff;
+        }
+        .voice-signal-icon span:nth-child(1) { height: 5px; }
+        .voice-signal-icon span:nth-child(2) { height: 8px; }
+        .voice-signal-icon span:nth-child(3) { height: 11px; }
+        .voice-signal-icon span:nth-child(4) { height: 15px; }
+
+        /* Center stage */
+        .voice-center {
+            flex: 1 1 auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            max-width: 600px;
+            gap: 14px;
+            text-align: center;
+        }
+
+        .voice-orb-wrap {
+            position: relative;
+            display: grid;
+            place-items: center;
+            width: 210px;
+            height: 210px;
+            margin-bottom: 6px;
+        }
+
+        .voice-orb-ring {
+            position: absolute;
+            inset: 14px;
+            border-radius: 50%;
+            border: 1.5px solid rgba(56, 152, 255, 0.32);
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .voice-overlay[data-state="listening"] .voice-orb-ring {
+            opacity: 1;
+            animation: nexaOrbPulse 2.4s ease-out infinite;
+        }
+
+        .voice-overlay[data-state="listening"] .voice-orb-ring.ring-2 {
+            animation-delay: 1.2s;
+        }
+
+        .voice-overlay[data-state="speaking"] .voice-orb-ring {
+            opacity: 1;
+            border-color: rgba(92, 225, 255, 0.52);
+            animation: nexaOrbSpeakPulse 1.5s ease-out infinite;
+        }
+
+        .voice-overlay[data-state="speaking"] .voice-orb-ring.ring-2 {
+            animation-delay: 0.75s;
+        }
+
+        .voice-overlay[data-state="thinking"] .voice-orb-ring.ring-1 {
+            opacity: 1;
+            inset: 10px;
+            border: 2.5px solid transparent;
+            border-top-color: #38bdf8;
+            border-right-color: rgba(56, 189, 248, 0.38);
+            animation: nexaOrbitSpin 1.15s linear infinite;
+        }
+
+        .voice-overlay[data-state="thinking"] .voice-orb-ring.ring-2 {
+            opacity: 0.8;
+            inset: 22px;
+            border: 2px solid transparent;
+            border-bottom-color: #3b82f6;
+            border-left-color: rgba(59, 130, 246, 0.35);
+            animation: nexaOrbitSpinReverse 1.75s linear infinite;
+        }
+
+        @keyframes nexaOrbPulse {
+            0% { transform: scale(0.86); opacity: 0.72; }
+            100% { transform: scale(1.22); opacity: 0; }
+        }
+
+        @keyframes nexaOrbSpeakPulse {
+            0% { transform: scale(0.9); opacity: 0.85; }
+            100% { transform: scale(1.3); opacity: 0; }
+        }
+
+        @keyframes nexaOrbitSpin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        @keyframes nexaOrbitSpinReverse {
+            from { transform: rotate(360deg); }
+            to { transform: rotate(0deg); }
+        }
+
+        .voice-orb {
+            --orb-scale: 1;
+            position: relative;
+            z-index: 2;
+            display: grid;
+            place-items: center;
+            width: 148px;
+            height: 148px;
+            border-radius: 50%;
+            border: 2.5px solid rgba(64, 166, 255, 0.88);
+            background: radial-gradient(circle at 38% 30%, rgba(44, 122, 224, 0.42), rgba(14, 38, 82, 0.92) 72%);
+            box-shadow:
+                0 0 42px rgba(29, 117, 242, 0.45),
+                inset 0 0 26px rgba(82, 194, 255, 0.24);
+            transform: scale(var(--orb-scale));
+            transition: transform 0.08s ease-out, border-color 0.25s ease, box-shadow 0.25s ease;
+        }
+
+        .voice-overlay[data-state="speaking"] .voice-orb {
+            border-color: rgba(114, 225, 255, 0.95);
+            box-shadow:
+                0 0 60px rgba(45, 160, 255, 0.65),
+                inset 0 0 34px rgba(105, 228, 255, 0.34);
+        }
+
+        .voice-overlay[data-state="muted"] .voice-orb {
+            border-color: rgba(120, 140, 165, 0.48);
+            background: radial-gradient(circle at 38% 30%, rgba(65, 82, 108, 0.35), rgba(18, 26, 40, 0.92) 72%);
+            box-shadow: 0 0 22px rgba(0, 0, 0, 0.45);
+        }
+
+        .voice-overlay[data-state="error"] .voice-orb {
+            border-color: rgba(244, 92, 116, 0.72);
+            box-shadow: 0 0 36px rgba(225, 54, 86, 0.35);
+        }
+
+        .voice-orb .nexa-logo {
+            width: 82px;
+            height: 82px;
+            filter: drop-shadow(0 0 14px rgba(88, 225, 255, 0.52));
+        }
+
+        .voice-name {
+            margin: 0;
+            font-size: 24px;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            color: #ffffff;
+        }
+
+        .voice-status {
+            margin: 0;
+            min-height: 22px;
+            font-size: 16px;
+            font-weight: 500;
+            color: #6bbcff;
+            transition: color 0.2s ease;
+        }
+
+        .voice-overlay[data-state="thinking"] .voice-status { color: #7ce4ff; }
+        .voice-overlay[data-state="speaking"] .voice-status { color: #8ad8ff; }
+        .voice-overlay[data-state="muted"] .voice-status { color: #9db0c6; }
+        .voice-overlay[data-state="error"] .voice-status { color: #ff8e9e; }
+
+        /* --- Distinct State Audio Waveforms --- */
+        .voice-wave-stage {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 76px;
+            width: 100%;
+            max-width: 340px;
+            margin: 4px 0;
+        }
+
+        .voice-waveform {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            height: 72px;
+            width: 100%;
+        }
+
+        .voice-wave-bar {
+            width: 5.5px;
+            height: 12px;
+            min-height: 8px;
+            max-height: 68px;
+            border-radius: 999px;
+            background: linear-gradient(180deg, #6ee7ff 0%, #2492ff 55%, #165cd4 100%);
+            box-shadow: 0 0 12px rgba(45, 160, 255, 0.45);
+            transition: height 0.07s linear, opacity 0.2s ease, background 0.2s ease;
+        }
+
+        /* Thinking indicator (COMPLETELY distinct from listening & speaking!) */
+        .voice-thinking-dots {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            height: 72px;
+        }
+
+        .voice-thinking-dots span {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #38bdf8;
+            box-shadow: 0 0 16px rgba(56, 189, 248, 0.72);
+            animation: nexaThinkBounce 1.15s ease-in-out infinite;
+        }
+        .voice-thinking-dots span:nth-child(2) { animation-delay: 0.14s; }
+        .voice-thinking-dots span:nth-child(3) { animation-delay: 0.28s; }
+        .voice-thinking-dots span:nth-child(4) { animation-delay: 0.42s; }
+
+        @keyframes nexaThinkBounce {
+            0%, 100% { transform: translateY(0) scale(0.78); opacity: 0.4; }
+            50% { transform: translateY(-14px) scale(1.12); opacity: 1; }
+        }
+
+        .voice-overlay[data-state="thinking"] .voice-waveform { display: none; }
+        .voice-overlay[data-state="thinking"] .voice-thinking-dots { display: flex; }
+
+        .voice-overlay[data-state="muted"] .voice-wave-bar {
+            background: #4f647f;
+            box-shadow: none;
+            opacity: 0.55;
+            height: 8px !important;
+        }
+
+        .voice-overlay[data-state="error"] .voice-wave-bar {
+            background: linear-gradient(180deg, #fb7185, #be123c);
+            box-shadow: 0 0 8px rgba(225, 54, 86, 0.3);
+            opacity: 0.65;
+            height: 10px !important;
+        }
+
+        .voice-caption {
+            margin: 0;
+            min-height: 44px;
+            max-width: 480px;
+            padding: 0 10px;
+            color: #b7d0e8;
+            font-size: 14px;
+            line-height: 1.5;
+            display: -webkit-box;
+            -webkit-line-clamp: 3;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        .voice-caption strong {
+            color: #7cc9ff;
+            font-weight: 600;
+        }
+
+        /* Bottom Call Controls (Clean layout, NO overlapping elements!) */
+        .voice-bottom {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 14px;
+            width: 100%;
+            max-width: 440px;
+        }
+
+        .voice-controls-row {
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            gap: 28px;
+        }
+
+        .voice-control-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .voice-ctrl-btn {
+            display: grid;
+            place-items: center;
+            width: 64px;
+            height: 64px;
+            padding: 0;
+            border: 1px solid rgba(130, 178, 224, 0.25);
+            border-radius: 50%;
+            background: rgba(25, 42, 68, 0.9);
+            color: #eaf4ff;
+            cursor: pointer;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+            transition: transform 0.16s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+        }
+
+        .voice-ctrl-btn:hover {
+            transform: scale(1.06);
+            border-color: rgba(110, 190, 255, 0.55);
+            background: rgba(34, 58, 94, 0.96);
+        }
+
+        .voice-ctrl-btn:active {
+            transform: scale(0.95);
+        }
+
+        .voice-ctrl-btn svg {
+            width: 24px;
+            height: 24px;
+        }
+
+        .voice-ctrl-btn.active {
+            border-color: rgba(245, 158, 11, 0.72);
+            background: rgba(180, 83, 9, 0.42);
+            color: #ffdfb0;
+        }
+
+        .voice-ctrl-btn.end-call {
+            width: 74px;
+            height: 74px;
+            border: 0;
+            background: linear-gradient(145deg, #f43f5e, #dc264c 70%, #b91c3c);
+            color: #fff;
+            box-shadow: 0 10px 30px var(--nexa-danger-glow);
+        }
+
+        .voice-ctrl-btn.end-call:hover {
+            background: linear-gradient(145deg, #ff4d6d, #e11d48 70%, #be123c);
+            box-shadow: 0 12px 36px rgba(244, 63, 94, 0.58);
+        }
+
+        .voice-ctrl-btn.end-call svg {
+            width: 28px;
+            height: 28px;
+        }
+
+        .voice-ctrl-label {
+            font-size: 12px;
+            font-weight: 500;
+            color: #9db6d0;
+        }
+
+        .voice-footer-note {
+            color: rgba(147, 172, 196, 0.7);
+            font-size: 11px;
+            text-align: center;
+        }
+
+        /* --- Responsive --- */
+        @media (max-width: 600px) {
+            body { padding: 0; }
+            .chat-container {
+                width: 100%;
+                height: 100vh;
+                height: 100dvh;
+                border: 0;
+                border-radius: 0;
+            }
+            .chat-header {
+                min-height: 64px;
+                padding: 10px 12px;
+            }
+            .brand-mark {
+                width: 40px;
+                height: 40px;
+                flex-basis: 40px;
+                border-radius: 12px;
+            }
+            .nexa-logo { width: 32px; height: 32px; }
+            .header-btn span.hide-sm { display: none; }
+            .header-btn { padding: 0 9px; }
+            .chat-banner { padding: 6px 12px; }
+            .chat-messages { padding: 14px 12px; }
+            .message-row { max-width: 92%; }
+            .chat-composer { padding: 7px 10px max(10px, env(safe-area-inset-bottom)); }
+            .chat-input-pill {
+                min-height: 52px;
+                padding: 5px 5px 5px 14px;
+                gap: 4px;
+            }
+            .pill-icon-btn { width: 34px; height: 34px; }
+            .pill-icon-btn svg { width: 18px; height: 18px; }
+            .voice-call-btn, .send-button { width: 40px; height: 40px; }
+            .voice-call-btn svg { width: 20px; height: 20px; }
+            .composer-hint { font-size: 9.5px; }
+            .composer-hint .hint-right { display: none; }
+
+            .voice-orb-wrap { width: 180px; height: 180px; }
+            .voice-orb { width: 132px; height: 132px; }
+            .voice-orb .nexa-logo { width: 72px; height: 72px; }
+            .voice-controls-row { gap: 22px; }
+            .voice-ctrl-btn { width: 58px; height: 58px; }
+            .voice-ctrl-btn.end-call { width: 68px; height: 68px; }
+            .voice-engine-pill { display: none; }
+        }
+
         @media (prefers-reduced-motion: reduce) {
-            body::before, .brand-mark, .nexa-logo-eye, .nexa-logo-signal { animation: none; }
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+            }
         }
     </style>
 </head>
 <body>
-
-    <div class="chat-container">
-        <div class="chat-header">
+    <main class="chat-container" aria-label="NEXA AI Assistant">
+        <header class="chat-header">
             <div class="brand-lockup">
                 <span class="brand-mark" aria-hidden="true">
                     <svg class="nexa-logo" viewBox="0 0 64 64" focusable="false">
@@ -1002,65 +1347,251 @@
                     </svg>
                 </span>
                 <span class="brand-copy">
-                    <span class="brand-name">NEXA</span>
-                    <span class="brand-subtitle">Your AI assistant</span>
+                    <span class="brand-name-row">
+                        <span class="brand-name">NEXA</span>
+                        <span class="status-dot" id="apiStatusDot" title="Checking connection..."></span>
+                    </span>
+                    <span class="brand-subtitle" id="apiStatusSubtitle">Your personal AI assistant</span>
                 </span>
             </div>
-            <button class="reset-btn" onclick="resetChat()">Reset</button>
+            <div class="header-actions">
+                <button class="header-btn" id="webSearchToggle" type="button" aria-pressed="false" title="Toggle Tavily web search">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"/>
+                        <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+                    </svg>
+                    <span class="hide-sm">Search</span>
+                </button>
+                <button class="header-btn" id="resetChatBtn" type="button" title="Clear conversation">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+                        <path d="M3 3v5h5"/>
+                    </svg>
+                    <span class="hide-sm">Reset</span>
+                </button>
+            </div>
+        </header>
+
+        <div class="chat-banner">
+            <span>Made by <strong>Rox</strong> — general-purpose AI assistant</span>
+            <span class="banner-voice-badge" id="voiceEngineBadge" hidden>AI Voice</span>
         </div>
-        <div class="chat-disclaimer">made by rox — this ai is made for multiple purposes.</div>
-       
-        <div class="chat-messages" id="chatMessages">
-            <div class="message bot-message">Hi, I’m NEXA. Ask me about a topic, explore an idea, or get help with a task. I’ll do my best, and I’ll say when I’m uncertain.</div>
+
+        <section class="chat-messages" id="chatMessages" aria-live="polite" aria-label="Conversation">
+            <div class="message-row bot" data-welcome="true">
+                <div class="message bot-message">Hi, I’m NEXA. Ask me anything, upload a photo to analyze, generate an image, search the web, or press the blue wave button for a live voice conversation.</div>
+            </div>
+        </section>
+
+        <div class="typing-indicator" id="typingIndicator" role="status" aria-live="polite">
+            <span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+            <span id="typingLabel">NEXA is thinking...</span>
         </div>
 
-        <div class="typing-indicator" id="typingIndicator">AI is typing...</div>
+        <div class="attachment-preview" id="attachmentPreview" aria-live="polite">
+            <img class="attachment-thumb" id="attachmentThumb" alt="Selected photo preview">
+            <div class="attachment-info">
+                <span class="attachment-name" id="attachmentName">photo.jpg</span>
+                <span class="attachment-meta" id="attachmentMeta">Ready to send</span>
+            </div>
+            <button class="attachment-remove" id="attachmentRemove" type="button" aria-label="Remove attached photo" title="Remove photo">&times;</button>
+        </div>
 
-        <!-- Tiny Watermark -->
-        <div class="watermark">NEXA AI</div>
+        <footer class="chat-composer">
+            <div class="chat-input-pill" role="group" aria-label="Chat controls">
+                <input
+                    type="text"
+                    id="userInput"
+                    placeholder="Message NEXA..."
+                    aria-label="Message NEXA"
+                    autocomplete="off"
+                >
+                <div class="composer-actions">
+                    <button
+                        class="pill-icon-btn"
+                        id="cameraButton"
+                        type="button"
+                        aria-label="Upload or take a photo"
+                        title="Upload or take a photo (JPG, PNG, WebP)"
+                    >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                            <circle cx="12" cy="13" r="4"/>
+                        </svg>
+                    </button>
 
-        <div class="chat-input-area" role="group" aria-label="Chat controls">
-            <input type="text" id="userInput" placeholder="Ask your question here..." aria-label="Message" onkeydown="handleKeyPress(event)">
-            <button class="tool-button" id="microphoneButton" type="button" aria-label="Use microphone" title="Use microphone" aria-pressed="false">🎙</button>
-            <button class="tool-button" id="cameraButton" type="button" aria-label="Scan a medicine package" title="Scan a medicine package">📷</button>
-            <input id="medicineImageInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" capture="environment" hidden aria-label="Choose a medicine package photo">
-            <button class="send-button" onclick="sendMessage()">Send</button>
+                    <button
+                        class="pill-icon-btn"
+                        id="microphoneButton"
+                        type="button"
+                        aria-label="Voice dictation"
+                        title="Dictate message with microphone"
+                        aria-pressed="false"
+                    >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                            <line x1="12" y1="19" x2="12" y2="23"/>
+                            <line x1="8" y1="23" x2="16" y2="23"/>
+                        </svg>
+                    </button>
+
+                    <button
+                        class="voice-call-btn"
+                        id="nexaVoiceCallBtn"
+                        type="button"
+                        aria-label="Start full voice conversation with NEXA"
+                        title="Start live voice conversation"
+                    >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                            <line x1="4" y1="10" x2="4" y2="14"/>
+                            <line x1="8" y1="6.5" x2="8" y2="17.5"/>
+                            <line x1="12" y1="3.5" x2="12" y2="20.5"/>
+                            <line x1="16" y1="7" x2="16" y2="17"/>
+                            <line x1="20" y1="10" x2="20" y2="14"/>
+                        </svg>
+                    </button>
+
+                    <button
+                        class="send-button"
+                        id="sendButton"
+                        type="button"
+                        aria-label="Send message"
+                        title="Send message"
+                    >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="12" y1="19" x2="12" y2="5"/>
+                            <polyline points="5 12 12 5 19 12"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <input id="nexaImageInput" type="file" accept="image/jpeg,image/png,image/webp" hidden aria-label="Choose a JPG, PNG, or WebP photo">
             <div class="tool-status" id="toolStatus" role="status" aria-live="polite"></div>
+            <div class="composer-hint">
+                <span>Tips: <code>/image prompt</code> · <code>/search query</code></span>
+                <span class="hint-right">Blue button = live speak-to-speak call</span>
+            </div>
+        </footer>
+    </main>
+
+    <!-- Full-screen NEXA Voice Call Interface -->
+    <div
+        class="voice-overlay"
+        id="nexaVoiceOverlay"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="voiceOverlayTitle"
+        data-state="idle"
+        hidden
+    >
+        <div class="voice-topbar">
+            <div class="voice-top-left" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                    <path d="m9 12 2 2 4-4"/>
+                </svg>
+            </div>
+            <div class="voice-top-title" id="voiceOverlayTitle">NEXA VOICE</div>
+            <div class="voice-top-right">
+                <span class="voice-engine-pill" id="voiceOverlayEngine">Connecting</span>
+                <div class="voice-signal-icon" aria-hidden="true">
+                    <span></span><span></span><span></span><span></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="voice-center">
+            <div class="voice-orb-wrap">
+                <div class="voice-orb-ring ring-1" aria-hidden="true"></div>
+                <div class="voice-orb-ring ring-2" aria-hidden="true"></div>
+                <div class="voice-orb" id="voiceOrb">
+                    <svg class="nexa-logo" viewBox="0 0 64 64" focusable="false" aria-hidden="true">
+                        <path d="M32 5v8" fill="none" stroke="#a9f5ff" stroke-width="2.5" stroke-linecap="round"/>
+                        <circle class="nexa-logo-signal" cx="32" cy="5" r="3.5" fill="#b9faff"/>
+                        <rect x="2" y="27" width="12" height="19" rx="6" fill="#75e8f5"/>
+                        <rect x="50" y="27" width="12" height="19" rx="6" fill="#75e8f5"/>
+                        <path d="M9 24c3-8 10-12 19-12h8c9 0 16 4 19 12v23c-3 8-10 12-19 12h-8c-9 0-16-4-19-12z" fill="#d9fbff" stroke="#73e8f5" stroke-width="1.5"/>
+                        <rect x="16" y="25" width="32" height="22" rx="10" fill="#101a2d"/>
+                        <circle class="nexa-logo-eye" cx="25" cy="35" r="3.2" fill="#eaffff"/>
+                        <circle class="nexa-logo-eye" cx="39" cy="35" r="3.2" fill="#eaffff"/>
+                        <path d="M28 42h8l-4 4z" fill="#68e5f4"/>
+                    </svg>
+                </div>
+            </div>
+
+            <h2 class="voice-name">NEXA AI</h2>
+            <p class="voice-status" id="voiceStatusText" role="status" aria-live="polite">Connecting...</p>
+
+            <div class="voice-wave-stage" aria-hidden="true">
+                <div class="voice-waveform" id="voiceWaveform"></div>
+                <div class="voice-thinking-dots" id="voiceThinkingDots">
+                    <span></span><span></span><span></span><span></span>
+                </div>
+            </div>
+
+            <p class="voice-caption" id="voiceCaption">Speak naturally. NEXA is listening.</p>
+        </div>
+
+        <div class="voice-bottom">
+            <div class="voice-controls-row">
+                <div class="voice-control-group">
+                    <button
+                        class="voice-ctrl-btn"
+                        id="voiceMuteBtn"
+                        type="button"
+                        aria-label="Mute microphone"
+                        aria-pressed="false"
+                        title="Mute / Unmute microphone"
+                    >
+                        <svg id="voiceMuteIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                            <line x1="12" y1="19" x2="12" y2="23"/>
+                            <line x1="8" y1="23" x2="16" y2="23"/>
+                        </svg>
+                    </button>
+                    <span class="voice-ctrl-label" id="voiceMuteLabel">Mute</span>
+                </div>
+
+                <div class="voice-control-group">
+                    <button
+                        class="voice-ctrl-btn end-call"
+                        id="voiceEndBtn"
+                        type="button"
+                        aria-label="End voice call"
+                        title="End voice call"
+                    >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/>
+                            <line x1="23" y1="1" x2="1" y2="23"/>
+                        </svg>
+                    </button>
+                    <span class="voice-ctrl-label">End call</span>
+                </div>
+
+                <div class="voice-control-group">
+                    <button
+                        class="voice-ctrl-btn"
+                        id="voiceReconnectBtn"
+                        type="button"
+                        aria-label="Reconnect microphone"
+                        title="Restart voice recognition"
+                    >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                            <polyline points="21 3 21 9 15 9"/>
+                        </svg>
+                    </button>
+                    <span class="voice-ctrl-label">Reconnect</span>
+                </div>
+            </div>
+
+            <div class="voice-footer-note" id="voiceFooterNote">Hands-free conversation · NEXA listens automatically after speaking</div>
         </div>
     </div>
 
-    <script>
-
-        function repairEmojiEncoding(element) {
-            const text = element.textContent;
-            if (!/[ðâ]/.test(text)) return;
-
-            const windows1252Extras = Array.from("€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ");
-            const bytes = [];
-            for (const character of text) {
-                const code = character.codePointAt(0);
-                if (code <= 0xff) {
-                    bytes.push(code);
-                    continue;
-                }
-
-                const extraIndex = windows1252Extras.indexOf(character);
-                if (extraIndex === -1) return;
-                bytes.push(extraIndex + 0x80);
-            }
-
-            element.textContent = new TextDecoder("utf-8").decode(new Uint8Array(bytes));
-        }
-
-        document.querySelectorAll(".chat-header span, .watermark").forEach(repairEmojiEncoding);
-    </script>
-
-    
-
-    
-
-    
-    
     <script src="/features.js" defer></script>
 </body>
 </html>
