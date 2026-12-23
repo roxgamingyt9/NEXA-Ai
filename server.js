@@ -1,305 +1,550 @@
-require("dotenv").config();
-
-const express = require("express");
-const OpenAI = require("openai");
-const path = require("node:path");
+require('dotenv').config();
+const express = require('express');
+const OpenAI = require('openai');
+const path = require('node:path');
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
-const aiProvider = process.env.AI_PROVIDER || "groq";
-if (!["groq", "openai"].includes(aiProvider)) {
-    throw new Error("AI_PROVIDER must be either groq or openai.");
+
+// --- Security & middleware ---
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'microphone=(self), camera=(self)');
+  next();
+});
+// Keep JSON limit compatible with Vercel serverless payload limits (4.5 MB max)
+app.use(express.json({ limit: '4.5mb' }));
+
+// --- Helpers ---
+function isConfiguredKey(value) {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length < 10) return false;
+  if (/^(PASTE_|YOUR_|REPLACE_|CHANGE_ME|EXAMPLE_|sk-\.\.\.|gsk_\.\.\.|tvly-\.\.\.)/i.test(trimmed)) {
+    return false;
+  }
+  return true;
 }
-const aiApiKey = aiProvider === "groq" ? process.env.GROQ_API_KEY : process.env.OPENAI_API_KEY;
-const aiClient = aiApiKey
-    ? new OpenAI({
-        apiKey: aiApiKey,
-        ...(aiProvider === "groq" ? { baseURL: "https://api.groq.com/openai/v1" } : {})
+
+function getProviderErrorMessage(error, contextLabel) {
+  const status = error?.status || error?.response?.status;
+  const rawMessage = String(error?.message || '').toLowerCase();
+
+  if (error?.name === 'AbortError' || rawMessage.includes('timeout') || rawMessage.includes('aborted')) {
+    return { status: 504, message: `${contextLabel} timed out. Please try again.` };
+  }
+  if (status === 401 || rawMessage.includes('invalid api key') || rawMessage.includes('unauthorized')) {
+    return { status: 401, message: `${contextLabel} failed: invalid API key. Check your .env or Vercel environment variables.` };
+  }
+  if (status === 403) {
+    return { status: 403, message: `${contextLabel} access denied. Check your API key permissions or model terms.` };
+  }
+  if (status === 404 || rawMessage.includes('model') && rawMessage.includes('not found')) {
+    return { status: 404, message: `${contextLabel} model was not found. Check the model name in your environment variables.` };
+  }
+  if (status === 429 || rawMessage.includes('rate limit')) {
+    return { status: 429, message: `${contextLabel} rate limit reached. Wait a moment and try again.` };
+  }
+  return { status: 502, message: `NEXA could not complete the ${contextLabel.toLowerCase()} request. Please try again.` };
+}
+
+function stripMarkdownForSpeech(text) {
+  return String(text || '')
+    .replace(/```[\s\S]*?```/g, ' Code block omitted. ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/[*_~]+/g, '')
+    .replace(/^\s*[-*•]\s+/gm, '')
+    .replace(/^\s*\d+\.\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isSafeHttpUrl(url) {
+  if (typeof url !== 'string') return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+// --- AI Configuration ---
+const rawProvider = (process.env.AI_PROVIDER || 'groq').trim().toLowerCase();
+const provider = rawProvider === 'openai' ? 'openai' : 'groq';
+
+const groqKey = isConfiguredKey(process.env.GROQ_API_KEY) ? process.env.GROQ_API_KEY.trim() : '';
+const openaiKey = isConfiguredKey(process.env.OPENAI_API_KEY) ? process.env.OPENAI_API_KEY.trim() : '';
+const tavilyKey = isConfiguredKey(process.env.TAVILY_API_KEY) ? process.env.TAVILY_API_KEY.trim() : '';
+const elevenLabsKey = isConfiguredKey(process.env.ELEVENLABS_API_KEY) ? process.env.ELEVENLABS_API_KEY.trim() : '';
+
+const chatKey = provider === 'groq' ? groqKey : openaiKey;
+const chatModel = provider === 'groq'
+  ? (process.env.GROQ_MODEL || 'llama-3.3-70b-versatile').trim()
+  : (process.env.OPENAI_MODEL || 'gpt-4o-mini').trim();
+const visionModel = provider === 'groq'
+  ? (process.env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct').trim()
+  : (process.env.OPENAI_MODEL || 'gpt-4o-mini').trim();
+const imageModel = (process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1').trim();
+
+const ai = chatKey
+  ? new OpenAI({
+      apiKey: chatKey,
+      timeout: 30000,
+      maxRetries: 1,
+      ...(provider === 'groq' ? { baseURL: 'https://api.groq.com/openai/v1' } : {}),
     })
-    : null;
-const chatModel = aiProvider === "groq"
-    ? process.env.GROQ_MODEL || "openai/gpt-oss-120b"
-    : process.env.OPENAI_MODEL || "gpt-4o-mini";
-const visionModel = aiProvider === "groq"
-    ? process.env.GROQ_VISION_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct"
-    : process.env.OPENAI_MODEL || "gpt-4o-mini";
+  : null;
 
-app.disable("x-powered-by");
-app.use(express.json({ limit: "8mb" }));
+// --- Natural AI TTS Configuration ---
+const GROQ_ENGLISH_VOICES = new Set(['autumn', 'diana', 'hannah', 'austin', 'daniel', 'troy']);
+const rawTtsProvider = (process.env.TTS_PROVIDER || 'auto').trim().toLowerCase();
 
-app.get("/", (_request, response) => {
-    response.sendFile(path.join(__dirname, "web2"), {
-        headers: { "Content-Type": "text/html; charset=utf-8" }
+function resolveTtsConfig() {
+  const groqTtsModel = (process.env.GROQ_TTS_MODEL || 'canopylabs/orpheus-v1-english').trim();
+  const requestedGroqVoice = (process.env.GROQ_TTS_VOICE || 'autumn').trim().toLowerCase();
+  const groqTtsVoice = GROQ_ENGLISH_VOICES.has(requestedGroqVoice) ? requestedGroqVoice : 'autumn';
+
+  const openaiTtsModel = (process.env.OPENAI_TTS_MODEL || 'gpt-4o-mini-tts').trim();
+  const openaiTtsVoice = (process.env.OPENAI_TTS_VOICE || 'nova').trim();
+
+  const elevenLabsVoiceId = (process.env.ELEVENLABS_VOICE_ID || 'EXAVITQu4vr4xnSDxMaL').trim(); // Sarah (natural default)
+  const elevenLabsModel = (process.env.ELEVENLABS_MODEL || 'eleven_flash_v2_5').trim();
+
+  if (rawTtsProvider === 'browser') {
+    return { provider: 'browser', configured: false, voice: 'browser', model: '' };
+  }
+  if (rawTtsProvider === 'elevenlabs' && elevenLabsKey) {
+    return { provider: 'elevenlabs', configured: true, voice: elevenLabsVoiceId, model: elevenLabsModel };
+  }
+  if (rawTtsProvider === 'openai' && openaiKey) {
+    return { provider: 'openai', configured: true, voice: openaiTtsVoice, model: openaiTtsModel };
+  }
+  if (rawTtsProvider === 'groq' && groqKey) {
+    return { provider: 'groq', configured: true, voice: groqTtsVoice, model: groqTtsModel };
+  }
+  if (rawTtsProvider === 'auto') {
+    if (elevenLabsKey) {
+      return { provider: 'elevenlabs', configured: true, voice: elevenLabsVoiceId, model: elevenLabsModel };
+    }
+    if (openaiKey) {
+      return { provider: 'openai', configured: true, voice: openaiTtsVoice, model: openaiTtsModel };
+    }
+    if (groqKey) {
+      return { provider: 'groq', configured: true, voice: groqTtsVoice, model: groqTtsModel };
+    }
+  }
+  return { provider: 'browser', configured: false, voice: 'browser', model: '' };
+}
+
+// --- Static routes (explicit allowlist so .env is never exposed) ---
+const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="16" fill="#070b16"/>
+  <path d="M32 6v8" stroke="#68e5f4" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="32" cy="6" r="4" fill="#b9faff"/>
+  <path d="M12 25c3-8 10-11 18-11h4c8 0 15 3 18 11v20c-3 8-10 11-18 11h-4c-8 0-15-3-18-11z" fill="#d9fbff"/>
+  <rect x="18" y="26" width="28" height="19" rx="9" fill="#0e172a"/>
+  <circle cx="26" cy="35" r="3" fill="#68e5f4"/>
+  <circle cx="38" cy="35" r="3" fill="#68e5f4"/>
+</svg>`;
+
+app.get('/favicon.ico', (_req, res) => {
+  res.setHeader('Content-Type', 'image/svg+xml');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.send(FAVICON_SVG);
+});
+
+app.get('/', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'web2'), {
+    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+  });
+});
+
+app.get('/features.js', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'features.js'), {
+    headers: { 'Content-Type': 'application/javascript; charset=utf-8' },
+  });
+});
+
+// --- Status route (never returns secrets) ---
+app.get('/api/status', (_req, res) => {
+  const tts = resolveTtsConfig();
+  res.json({
+    ok: true,
+    aiConfigured: Boolean(ai),
+    provider,
+    model: chatModel,
+    visionModel,
+    imageConfigured: Boolean(openaiKey),
+    imageModel,
+    searchConfigured: Boolean(tavilyKey),
+    ttsConfigured: tts.configured,
+    ttsProvider: tts.provider,
+    ttsVoice: tts.voice,
+    ttsMaxChunkChars: tts.provider === 'groq' ? 180 : 1200,
+    invalidProviderConfigured: !['groq', 'openai'].includes(rawProvider),
+  });
+});
+
+function requireAI(res) {
+  if (ai) return true;
+  const keyName = provider === 'groq' ? 'GROQ_API_KEY' : 'OPENAI_API_KEY';
+  res.status(503).json({
+    error: `AI is not configured yet. Add a valid ${keyName} to your .env file (or Vercel Environment Variables) and restart NEXA.`,
+  });
+  return false;
+}
+
+// --- Chat & Vision route ---
+const CHAT_SYSTEM_PROMPT =
+  'You are NEXA, a friendly, intelligent, capable general-purpose AI assistant created by Rox. Help with learning, coding, writing, creativity, planning, image understanding, and everyday tasks. Be accurate, clear, well-structured, and honest about uncertainty. Do not claim to have performed actions you cannot perform.';
+
+const VOICE_SYSTEM_PROMPT =
+  'You are NEXA, a warm, natural, intelligent AI assistant created by Rox, speaking live with the user on a real-time voice call. Respond concisely in natural spoken English (typically 1 to 3 crisp sentences unless the user asks for detail). Do not use markdown formatting, bullet lists, asterisks, hashtags, emojis, or raw URLs because your answer is being read aloud. Sound conversational, human, and engaging, like a helpful friend on a phone call.';
+
+app.post('/api/chat', async (req, res) => {
+  if (!requireAI(res)) return;
+
+  const incoming = req.body?.messages;
+  const mode = req.body?.mode === 'voice' ? 'voice' : 'chat';
+
+  if (!Array.isArray(incoming) || incoming.length === 0 || incoming.length > 24) {
+    return res.status(400).json({ error: 'Send between 1 and 24 conversation messages.' });
+  }
+
+  const messages = [];
+  for (const item of incoming) {
+    if (!item || !['user', 'assistant'].includes(item.role)) {
+      return res.status(400).json({ error: 'Invalid message role.' });
+    }
+    if (typeof item.content === 'string') {
+      const text = item.content.trim();
+      if (!text || text.length > 14000) {
+        return res.status(400).json({ error: 'A message is empty or too long.' });
+      }
+      messages.push({ role: item.role, content: text });
+      continue;
+    }
+    if (item.role === 'user' && Array.isArray(item.content) && item.content.length > 0 && item.content.length <= 3) {
+      const parts = [];
+      for (const part of item.content) {
+        if (!part || typeof part !== 'object') {
+          return res.status(400).json({ error: 'Invalid message content part.' });
+        }
+        if (part.type === 'text' && typeof part.text === 'string' && part.text.length <= 12000) {
+          parts.push({ type: 'text', text: part.text.trim() || 'Please describe this image.' });
+        } else if (
+          part.type === 'image_url' &&
+          typeof part.image_url?.url === 'string' &&
+          /^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(part.image_url.url) &&
+          part.image_url.url.length <= 4 * 1024 * 1024
+        ) {
+          parts.push({ type: 'image_url', image_url: { url: part.image_url.url, detail: 'auto' } });
+        } else {
+          return res.status(400).json({ error: 'Invalid image format or image exceeds size limit (use JPG, PNG, or WebP under ~3 MB).' });
+        }
+      }
+      if (parts.length > 0) {
+        messages.push({ role: item.role, content: parts });
+        continue;
+      }
+    }
+    return res.status(400).json({ error: 'A message is empty, invalid, or too long.' });
+  }
+
+  // Ensure the conversation starts cleanly with a user message
+  while (messages.length > 1 && messages[0].role === 'assistant') {
+    messages.shift();
+  }
+
+  const hasImage = messages.some((m) => Array.isArray(m.content));
+  const selectedModel = hasImage ? visionModel : chatModel;
+  const systemContent = mode === 'voice' ? VOICE_SYSTEM_PROMPT : CHAT_SYSTEM_PROMPT;
+
+  try {
+    const result = await ai.chat.completions.create({
+      model: selectedModel,
+      messages: [{ role: 'system', content: systemContent }, ...messages],
+      max_tokens: mode === 'voice' ? 400 : 1800,
+      temperature: mode === 'voice' ? 0.65 : 0.5,
     });
-});
 
-app.get("/features.js", (_request, response) => {
-    response.sendFile(path.join(__dirname, "features.js"));
-});
-
-app.get("/api/health", (_request, response) => {
-    response.json({ ok: true });
-});
-
-function requireAI(response) {
-    if (!aiClient) {
-        const keyName = aiProvider === "groq" ? "GROQ_API_KEY" : "OPENAI_API_KEY";
-        response.status(503).json({ error: `AI is not configured. Add ${keyName} to your local .env file and restart the server.` });
-        return false;
-    }
-    return true;
-}
-
-app.post("/api/chat", async (request, response) => {
-    if (!requireAI(response)) return;
-    const messages = request.body && request.body.messages;
-    if (!Array.isArray(messages) || messages.length === 0 || messages.length > 20) {
-        response.status(400).json({ error: "Send between 1 and 20 conversation messages." });
-        return;
-    }
-    const safeMessages = [];
-    for (const message of messages) {
-        if (!message || !["user", "assistant"].includes(message.role) ||
-            typeof message.content !== "string" || !message.content.trim() ||
-            message.content.length > 12000) {
-            response.status(400).json({ error: "A conversation message is invalid or too long." });
-            return;
-        }
-        safeMessages.push({ role: message.role, content: message.content.trim() });
+    const answer = result?.choices?.[0]?.message?.content;
+    if (typeof answer !== 'string' || !answer.trim()) {
+      throw new Error('Empty response from AI provider.');
     }
 
-    try {
-        const result = await aiClient.chat.completions.create({
-            model: chatModel,
-            messages: [
-                {
-                    role: "system",
-                    content: "You are NEXA, a helpful general-purpose AI assistant. Help with a broad range of topics including explanations, writing, brainstorming, learning, coding, and everyday questions. Do not claim you can answer literally everything or that you are always correct. If a request is unclear, ask a focused follow-up; if you are uncertain or lack current information, say so and do not invent facts, sources, citations, or real-time information. Keep answers relevant and adapt detail to the user's request. For health topics, provide general educational information, not a diagnosis or prescription; recommend a qualified clinician for personal medical decisions and emergency services for urgent symptoms. Do not invent medicine availability or pharmacy stock. For medicine identification, note package text can be wrong and advise checking the package with a pharmacist."
-                },
-                ...safeMessages
-            ],
-            max_tokens: 1400,
-            temperature: 0.4
-        });
-        const answer = result.choices[0] && result.choices[0].message.content;
-        if (!answer || !answer.trim()) throw new Error("The AI provider returned no answer.");
-        response.json({ answer: answer.trim() });
-    } catch (error) {
-        console.error("AI chat provider request failed:", error.message);
-        response.status(502).json({ error: "The AI provider could not answer right now. Please try again." });
-    }
-});
-
-app.post("/api/medicine-scan", async (request, response) => {
-    if (!requireAI(response)) return;
-    const image = request.body && request.body.image;
-    if (typeof image !== "string" ||
-        !/^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(image) ||
-        image.length > 7 * 1024 * 1024) {
-        response.status(400).json({ error: "Choose a JPEG, PNG, WebP, or GIF image no larger than 5 MB." });
-        return;
-    }
-
-    try {
-        const result = await aiClient.chat.completions.create({
-            model: visionModel,
-            messages: [
-                {
-                    role: "system",
-                    content: "Read visible text from a medicine package image only. Never identify a loose tablet/capsule by appearance. Return valid JSON with exactly these string keys: candidate (the clearest medicine brand or generic name, or empty string if unclear) and visibleText (a short transcription of other clearly readable package text). Do not infer unreadable letters or provide medical advice."
-                },
-                {
-                    role: "user",
-                    content: [
-                        { type: "text", text: "Transcribe the visible medicine package text. If the name is not clearly legible, return an empty candidate." },
-                        { type: "image_url", image_url: { url: image, detail: "high" } }
-                    ]
-                }
-            ],
-            response_format: { type: "json_object" },
-            max_tokens: 250,
-            temperature: 0
-        });
-        const content = result.choices[0] && result.choices[0].message.content;
-        const parsed = JSON.parse(content || "{}");
-        const candidate = typeof parsed.candidate === "string" ? parsed.candidate.trim().slice(0, 100) : "";
-        const visibleText = typeof parsed.visibleText === "string" ? parsed.visibleText.trim().slice(0, 500) : "";
-        response.json({ candidate, visibleText });
-    } catch (error) {
-        console.error("Medicine package text scan failed:", error.message);
-        response.status(502).json({ error: "The image could not be read right now. Please try another clear package photo." });
-    }
-});
-
-function matchingLabelValue(value, confirmedName) {
-    if (!Array.isArray(value)) return false;
-    const normalized = confirmedName.trim().toLowerCase();
-    return value.some(item => typeof item === "string" && item.trim().toLowerCase() === normalized);
-}
-
-app.post("/api/medicine-info", async (request, response) => {
-    const name = request.body && request.body.name;
-    if (typeof name !== "string" || !name.trim() || name.trim().length > 100) {
-        response.status(400).json({ error: "Enter a medicine name up to 100 characters." });
-        return;
-    }
-    const confirmedName = name.trim();
-    const fields = ["openfda.brand_name", "openfda.generic_name"];
-    try {
-        for (const field of fields) {
-            const query = `${field}:"${confirmedName.replace(/["\\]/g, "")}"`;
-            const url = `https://api.fda.gov/drug/label.json?search=${encodeURIComponent(query)}&limit=5`;
-            const result = await fetch(url, { signal: AbortSignal.timeout(10000) });
-            if (result.status === 404) continue;
-            if (!result.ok) throw new Error(`openFDA returned HTTP ${result.status}.`);
-            const payload = await result.json();
-            const entry = (payload.results || []).find(item =>
-                matchingLabelValue(item.openfda && item.openfda.brand_name, confirmedName) ||
-                matchingLabelValue(item.openfda && item.openfda.generic_name, confirmedName)
-            );
-            if (!entry) continue;
-
-            const details = {};
-            const labelFields = [
-                ["Indications", "indications_and_usage"],
-                ["Active ingredient", "active_ingredient"],
-                ["Purpose", "purpose"],
-                ["Directions on the label", "dosage_and_administration"],
-                ["Warnings", "warnings"],
-                ["Do not use / contraindications", "contraindications"]
-            ];
-            for (const [label, key] of labelFields) {
-                const value = entry[key];
-                if (Array.isArray(value) && value.length) {
-                    details[label] = value.join("\n").slice(0, 1800);
-                }
-            }
-            response.json({
-                verified: true,
-                labelName: (entry.openfda.brand_name || entry.openfda.generic_name || [confirmedName])[0],
-                details,
-                sourceUrl: url
-            });
-            return;
-        }
-        response.json({ verified: false });
-    } catch (error) {
-        console.error("openFDA medicine label lookup failed:", error.message);
-        response.status(502).json({ error: "The FDA label service could not be reached. Please try again later." });
-    }
-});
-
-function validCoordinate(value, minimum, maximum) {
-    return typeof value === "number" && Number.isFinite(value) && value >= minimum && value <= maximum;
-}
-
-function distanceInKm(from, to) {
-    const radians = degrees => degrees * Math.PI / 180;
-    const latitudeDelta = radians(to.latitude - from.latitude);
-    const longitudeDelta = radians(to.longitude - from.longitude);
-    const haversine = Math.sin(latitudeDelta / 2) ** 2 +
-        Math.cos(radians(from.latitude)) * Math.cos(radians(to.latitude)) *
-        Math.sin(longitudeDelta / 2) ** 2;
-    return 6371 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
-}
-
-async function googleMapsRequest(url, options, apiKey) {
-    const result = await fetch(url, {
-        ...options,
-        headers: { ...(options.headers || {}), "X-Goog-Api-Key": apiKey }
+    res.json({
+      answer: answer.trim(),
+      model: selectedModel,
+      provider,
     });
-    const payload = await result.json();
-    if (!result.ok) {
-        const description = payload.error && payload.error.message;
-        throw new Error(description || `Google Maps API returned HTTP ${result.status}.`);
-    }
-    return payload;
-}
+  } catch (error) {
+    console.error('Chat request failed:', error?.status || '', error?.message || error);
+    const mapped = getProviderErrorMessage(error, 'AI chat');
+    res.status(mapped.status).json({ error: mapped.message });
+  }
+});
 
-app.post("/api/pharmacies", async (request, response) => {
-    const apiKey = process.env.GOOGLE_MAPS_API_KEY;
-    if (!apiKey) {
-        response.status(503).json({ error: "Pharmacy search is not configured. Add GOOGLE_MAPS_API_KEY to .env and restart the server." });
-        return;
-    }
-    const body = request.body || {};
-    let center;
-    if (validCoordinate(body.latitude, -90, 90) && validCoordinate(body.longitude, -180, 180)) {
-        center = { latitude: body.latitude, longitude: body.longitude };
-    } else if (typeof body.locality === "string" && body.locality.trim() && body.locality.length <= 120) {
-        try {
-            const geocodeUrl = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(body.locality.trim())}&key=${encodeURIComponent(apiKey)}`;
-            const geocode = await googleMapsRequest(geocodeUrl, {}, apiKey);
-            if (geocode.status === "ZERO_RESULTS" || !geocode.results || !geocode.results.length) {
-                response.status(404).json({ error: "That locality or PIN code could not be found. Try a more specific search." });
-                return;
-            }
-            if (geocode.status !== "OK") {
-                throw new Error(geocode.error_message || `Geocoding returned ${geocode.status || "an unknown status"}.`);
-            }
-            const geocodedLocation = geocode.results[0].geometry.location;
-            center = { latitude: geocodedLocation.lat, longitude: geocodedLocation.lng };
-        } catch (error) {
-            console.error("Pharmacy locality lookup failed:", error.message);
-            response.status(502).json({ error: "Could not look up that locality. Check your Maps API setup and try again." });
-            return;
-        }
+// --- Natural AI Text-to-Speech route ---
+app.post('/api/tts', async (req, res) => {
+  const tts = resolveTtsConfig();
+  if (!tts.configured) {
+    return res.status(503).json({
+      error: 'No cloud TTS provider is configured. Using browser voice fallback.',
+      code: 'TTS_NOT_CONFIGURED',
+      fallback: 'browser',
+    });
+  }
+
+  const rawText = req.body?.text;
+  if (typeof rawText !== 'string' || !rawText.trim()) {
+    return res.status(400).json({ error: 'Provide text to convert to speech.' });
+  }
+
+  const cleaned = stripMarkdownForSpeech(rawText);
+  if (!cleaned) {
+    return res.status(400).json({ error: 'No speakable text found.' });
+  }
+
+  const maxChars = tts.provider === 'groq' ? 195 : 1500;
+  const input = cleaned.length > maxChars ? cleaned.slice(0, maxChars).replace(/\s+\S*$/, '').trim() || cleaned.slice(0, maxChars) : cleaned;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 20000);
+  res.on('close', () => {
+    if (!res.writableEnded) controller.abort();
+  });
+
+  try {
+    let upstream;
+
+    if (tts.provider === 'elevenlabs') {
+      upstream = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(tts.voice)}`, {
+        method: 'POST',
+        headers: {
+          'xi-api-key': elevenLabsKey,
+          'Content-Type': 'application/json',
+          Accept: 'audio/mpeg',
+        },
+        body: JSON.stringify({
+          text: input,
+          model_id: tts.model,
+          voice_settings: { stability: 0.45, similarity_boost: 0.78 },
+        }),
+        signal: controller.signal,
+      });
+    } else if (tts.provider === 'openai') {
+      upstream = await fetch('https://api.openai.com/v1/audio/speech', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${openaiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: tts.model,
+          voice: tts.voice,
+          input,
+          response_format: 'mp3',
+        }),
+        signal: controller.signal,
+      });
+    } else if (tts.provider === 'groq') {
+      upstream = await fetch('https://api.groq.com/openai/v1/audio/speech', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${groqKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: tts.model,
+          voice: tts.voice,
+          input,
+          response_format: 'wav',
+        }),
+        signal: controller.signal,
+      });
     } else {
-        response.status(400).json({ error: "Share your location with the location button, or enter a locality or PIN code." });
-        return;
+      clearTimeout(timeoutId);
+      return res.status(503).json({
+        error: 'Cloud TTS is disabled.',
+        code: 'TTS_DISABLED',
+        fallback: 'browser',
+      });
     }
 
-    try {
-        const places = await googleMapsRequest(
-            "https://places.googleapis.com/v1/places:searchNearby",
-            {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-Goog-FieldMask": "places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.nationalPhoneNumber"
-                },
-                body: JSON.stringify({
-                    includedTypes: ["pharmacy"],
-                    maxResultCount: 10,
-                    locationRestriction: {
-                        circle: { center, radius: 5000 }
-                    },
-                    rankPreference: "DISTANCE"
-                })
-            },
-            apiKey
-        );
-        const pharmacies = (places.places || []).map(place => ({
-            name: place.displayName && place.displayName.text,
-            address: place.formattedAddress,
-            distanceKm: place.location ? distanceInKm(center, place.location) : null,
-            phone: place.nationalPhoneNumber,
-            mapsUrl: place.googleMapsUri
-        }));
-        response.json({ pharmacies });
-    } catch (error) {
-        console.error("Nearby pharmacy search failed:", error.message);
-        response.status(502).json({ error: "The pharmacy search service could not be reached. Check the Places API setup and try again." });
+    if (!upstream.ok) {
+      const errText = await upstream.text().catch(() => '');
+      let detail = `HTTP ${upstream.status}`;
+      try {
+        const parsed = JSON.parse(errText);
+        detail = parsed?.error?.message || parsed?.detail?.message || detail;
+      } catch {
+        if (errText) detail = errText.slice(0, 180);
+      }
+      console.error(`TTS (${tts.provider}) failed:`, upstream.status, detail);
+      return res.status(upstream.status === 429 ? 429 : 502).json({
+        error: `Cloud voice (${tts.provider}) unavailable: ${detail}`,
+        code: 'TTS_UPSTREAM_ERROR',
+        fallback: 'browser',
+        provider: tts.provider,
+      });
     }
+
+    const arrayBuffer = await upstream.arrayBuffer();
+    const audioBuffer = Buffer.from(arrayBuffer);
+    if (audioBuffer.length < 100) {
+      throw new Error('TTS returned empty audio.');
+    }
+
+    const contentType = upstream.headers.get('content-type') || (tts.provider === 'groq' ? 'audio/wav' : 'audio/mpeg');
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('X-NEXA-TTS-Provider', tts.provider);
+    res.setHeader('X-NEXA-TTS-Voice', tts.voice);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(audioBuffer);
+  } catch (error) {
+    if (controller.signal.aborted && res.destroyed) return;
+    console.error(`TTS (${tts.provider}) error:`, error?.message || error);
+    const mapped = getProviderErrorMessage(error, `Voice (${tts.provider})`);
+    if (!res.headersSent) {
+      res.status(mapped.status).json({
+        error: mapped.message,
+        code: 'TTS_REQUEST_FAILED',
+        fallback: 'browser',
+        provider: tts.provider,
+      });
+    }
+  } finally {
+    clearTimeout(timeoutId);
+  }
 });
 
-app.use((error, _request, response, _next) => {
-    if (error instanceof SyntaxError && "body" in error) {
-        response.status(400).json({ error: "Request body must contain valid JSON." });
-        return;
+// --- AI Image Generation route ---
+app.post('/api/generate-image', async (req, res) => {
+  if (!openaiKey) {
+    return res.status(503).json({
+      error: 'Image generation requires OPENAI_API_KEY in your .env file (or Vercel Environment Variables).',
+    });
+  }
+
+  const prompt = req.body?.prompt;
+  if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 1800) {
+    return res.status(400).json({ error: 'Enter an image prompt up to 1,800 characters.' });
+  }
+
+  try {
+    const client = new OpenAI({ apiKey: openaiKey, timeout: 45000, maxRetries: 1 });
+    const result = await client.images.generate({
+      model: imageModel,
+      prompt: prompt.trim(),
+      size: '1024x1024',
+    });
+
+    const item = result?.data?.[0];
+    if (item?.b64_json) {
+      return res.json({ image: `data:image/png;base64,${item.b64_json}`, model: imageModel });
     }
-    if (error.type === "entity.too.large") {
-        response.status(413).json({ error: "The request is too large. Choose a smaller image." });
-        return;
+    if (item?.url) {
+      return res.json({ image: item.url, model: imageModel });
     }
-    console.error("Unhandled server error:", error.message);
-    response.status(500).json({ error: "The server could not complete the request." });
+    throw new Error('No image returned from OpenAI.');
+  } catch (error) {
+    console.error('Image generation failed:', error?.status || '', error?.message || error);
+    const mapped = getProviderErrorMessage(error, 'Image generation');
+    res.status(mapped.status).json({ error: mapped.message });
+  }
+});
+
+// --- Optional Tavily Web Search route ---
+app.post('/api/search', async (req, res) => {
+  if (!tavilyKey) {
+    return res.status(503).json({
+      error: 'Web search requires TAVILY_API_KEY in your .env file (or Vercel Environment Variables).',
+    });
+  }
+
+  const query = req.body?.query;
+  if (typeof query !== 'string' || !query.trim() || query.length > 500) {
+    return res.status(400).json({ error: 'Enter a search query up to 500 characters.' });
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+  try {
+    const response = await fetch('https://api.tavily.com/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        api_key: tavilyKey,
+        query: query.trim(),
+        search_depth: 'basic',
+        max_results: 5,
+        include_answer: true,
+      }),
+      signal: controller.signal,
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw Object.assign(new Error(data?.message || data?.detail || `Tavily HTTP ${response.status}`), {
+        status: response.status,
+      });
+    }
+
+    res.json({
+      query: query.trim(),
+      answer: typeof data.answer === 'string' ? data.answer : '',
+      results: (Array.isArray(data.results) ? data.results : [])
+        .filter((x) => x && isSafeHttpUrl(x.url))
+        .map((x) => ({
+          title: String(x.title || x.url).slice(0, 200),
+          url: x.url,
+          content: String(x.content || '').slice(0, 500),
+        })),
+    });
+  } catch (error) {
+    console.error('Web search failed:', error?.message || error);
+    const mapped = getProviderErrorMessage(error, 'Web search');
+    res.status(mapped.status).json({ error: mapped.message });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+});
+
+// --- Unknown API route handler ---
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
+});
+
+// --- Error handler ---
+app.use((error, _req, res, _next) => {
+  if (error instanceof SyntaxError && 'body' in error) {
+    return res.status(400).json({ error: 'Request body must contain valid JSON.' });
+  }
+  if (error?.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'That image is too large. Choose a smaller JPG, PNG, or WebP image.' });
+  }
+  console.error('Server error:', error?.message || error);
+  res.status(500).json({ error: 'The server could not complete the request.' });
 });
 
 if (require.main === module) {
-    app.listen(port, () => {
-        console.log(`NEXA is running at http://localhost:${port}`);
-    });
+  app.listen(port, () => {
+    const tts = resolveTtsConfig();
+    console.log(`NEXA AI running at http://localhost:${port}`);
+    console.log(`  Chat provider: ${provider} (${ai ? chatModel : 'NOT CONFIGURED'})`);
+    console.log(`  Vision model:  ${ai ? visionModel : 'NOT CONFIGURED'}`);
+    console.log(`  Voice (TTS):   ${tts.configured ? `${tts.provider} (${tts.voice})` : 'Browser fallback (no cloud TTS key)'}`);
+    console.log(`  Image gen:     ${openaiKey ? imageModel : 'Disabled (no OPENAI_API_KEY)'}`);
+    console.log(`  Web search:    ${tavilyKey ? 'Tavily enabled' : 'Disabled (no TAVILY_API_KEY)'}`);
+  });
 }
 
 module.exports = app;
