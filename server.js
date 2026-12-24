@@ -84,13 +84,38 @@ const tavilyKey = isConfiguredKey(process.env.TAVILY_API_KEY) ? process.env.TAVI
 const elevenLabsKey = isConfiguredKey(process.env.ELEVENLABS_API_KEY) ? process.env.ELEVENLABS_API_KEY.trim() : '';
 
 const chatKey = provider === 'groq' ? groqKey : openaiKey;
+
+// Providers have shut these models down. Old names left in .env or Vercel
+// settings are swapped for their replacements.
+const RETIRED_MODELS = {
+  'llama-3.3-70b-versatile': 'openai/gpt-oss-120b',
+  'llama-3.1-8b-instant': 'openai/gpt-oss-20b',
+  'meta-llama/llama-4-scout-17b-16e-instruct': 'qwen/qwen3.8-27b',
+  'qwen/qwen3.6-27b': 'qwen/qwen3.8-27b',
+  'gpt-image-1': 'gpt-image-2.5-flare',
+};
+
+function modelFromEnv(name, fallback) {
+  // Ignore stray quotes or spaces pasted into the settings.
+  const wanted = (process.env[name] || '').replace(/["']/g, '').trim() || fallback;
+  return RETIRED_MODELS[wanted] || wanted;
+}
+
 const chatModel = provider === 'groq'
-  ? (process.env.GROQ_MODEL || 'llama-3.3-70b-versatile').trim()
-  : (process.env.OPENAI_MODEL || 'gpt-4o-mini').trim();
+  ? modelFromEnv('GROQ_MODEL', 'openai/gpt-oss-120b')
+  : modelFromEnv('OPENAI_MODEL', 'gpt-4o-mini');
 const visionModel = provider === 'groq'
-  ? (process.env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct').trim()
-  : (process.env.OPENAI_MODEL || 'gpt-4o-mini').trim();
-const imageModel = (process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1').trim();
+  ? modelFromEnv('GROQ_VISION_MODEL', 'qwen/qwen3.8-27b')
+  : modelFromEnv('OPENAI_MODEL', 'gpt-4o-mini');
+const imageModel = modelFromEnv('OPENAI_IMAGE_MODEL', 'gpt-image-2.5-flare');
+
+// These models "think" before answering; keep that short and out of the reply.
+function reasoningOptions(model) {
+  if (provider !== 'groq') return {};
+  if (model.startsWith('openai/gpt-oss')) return { reasoning_effort: 'low', include_reasoning: false };
+  if (model.startsWith('qwen/')) return { reasoning_effort: 'none' };
+  return {};
+}
 
 const ai = chatKey
   ? new OpenAI({
@@ -270,7 +295,8 @@ app.post('/api/chat', async (req, res) => {
     const result = await ai.chat.completions.create({
       model: selectedModel,
       messages: [{ role: 'system', content: systemContent }, ...messages],
-      max_tokens: mode === 'voice' ? 400 : 1800,
+      max_tokens: mode === 'voice' ? 900 : 1800,
+      ...reasoningOptions(selectedModel),
       temperature: mode === 'voice' ? 0.65 : 0.5,
     });
 
