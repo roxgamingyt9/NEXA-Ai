@@ -1304,6 +1304,13 @@
         return null;
       }
 
+      // Android cannot share the microphone between this page and Google's speech
+      // service. Keep only the permission and leave the microphone to recognition.
+      if (/Android/i.test(navigator.userAgent)) {
+        stream.getTracks().forEach((t) => t.stop());
+        return stream;
+      }
+
       voiceCall.mediaStream = stream;
       stream.getAudioTracks().forEach((t) => { t.enabled = !voiceCall.muted; });
       connectMicAnalyser(stream);
