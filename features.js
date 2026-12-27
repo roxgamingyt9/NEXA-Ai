@@ -1251,7 +1251,7 @@
       input.placeholder = webSearchMode ? 'Search the web with Tavily...' : 'Message NEXA...';
       setToolStatus(
         webSearchMode
-          ? (serverStatus.searchConfigured ? 'Web search mode on.' : 'Web search enabled — requires TAVILY_API_KEY in .env.')
+          ? (serverStatus.searchConfigured ? 'Web search mode on.' : '')
           : ''
       );
       input.focus();
@@ -1390,7 +1390,7 @@
         saveHistoryToStorage();
 
         appendMessageRow('bot', data.answer, {
-          meta: imageObj ? 'Vision' : (data.provider ? data.provider.toUpperCase() : ''),
+          meta: imageObj ? 'Vision' : '',
         });
       } catch (err) {
         if (epoch !== chatEpoch) return;
