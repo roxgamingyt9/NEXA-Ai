@@ -205,8 +205,8 @@ app.get('/api/status', (_req, res) => {
     provider,
     model: chatModel,
     visionModel,
-    imageConfigured: Boolean(openaiKey),
-    imageModel,
+    imageConfigured: cloudflareImages || Boolean(openaiKey),
+    imageModel: cloudflareImages ? 'flux-1-schnell' : imageModel,
     searchConfigured: Boolean(tavilyKey),
     ttsConfigured: tts.configured,
     ttsProvider: tts.provider,
@@ -452,16 +452,55 @@ app.post('/api/tts', async (req, res) => {
 });
 
 // --- AI Image Generation route ---
+// Free option: Cloudflare Workers AI (used first when both of its values are set).
+const cfAccountId = (process.env.CLOUDFLARE_ACCOUNT_ID || '').replace(/["'\s]/g, '');
+const cfToken = (process.env.CLOUDFLARE_API_TOKEN || '').replace(/["'\s]/g, '');
+const cloudflareImages = Boolean(cfAccountId && cfToken);
+
+async function generateWithCloudflare(prompt) {
+  const response = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cfAccountId)}/ai/run/@cf/black-forest-labs/flux-1-schnell`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cfToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, steps: 4 }),
+      signal: AbortSignal.timeout(45000),
+    },
+  );
+  const data = await response.json().catch(() => ({}));
+  const image = data.result?.image;
+  if (response.ok && image) return `data:image/jpeg;base64,${image}`;
+
+  console.error('Cloudflare image failed:', response.status, JSON.stringify(data.errors || []));
+  if ([401, 403, 404].includes(response.status)) {
+    throw Object.assign(new Error('Check CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN.'), { status: 502 });
+  }
+  if (response.status === 429) {
+    throw Object.assign(new Error('The free daily image limit is used up. Try again tomorrow.'), { status: 429 });
+  }
+  throw Object.assign(new Error('Image generation failed. Try a different description.'), { status: 502 });
+}
+
 app.post('/api/generate-image', async (req, res) => {
-  if (!openaiKey) {
+  if (!openaiKey && !cloudflareImages) {
     return res.status(503).json({
-      error: 'Image generation requires OPENAI_API_KEY in your .env file (or Vercel Environment Variables).',
+      error: 'Image generation needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (free), or OPENAI_API_KEY, in your .env file or Vercel Environment Variables.',
     });
   }
 
   const prompt = req.body?.prompt;
   if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 1800) {
     return res.status(400).json({ error: 'Enter an image prompt up to 1,800 characters.' });
+  }
+
+  if (cloudflareImages) {
+    try {
+      const image = await generateWithCloudflare(prompt.trim());
+      return res.json({ image, model: 'flux-1-schnell' });
+    } catch (error) {
+      const message = error.status ? error.message : 'Image generation timed out or could not connect. Please try again.';
+      return res.status(error.status || 504).json({ error: message });
+    }
   }
 
   try {
@@ -568,7 +607,7 @@ if (require.main === module) {
     console.log(`  Chat provider: ${provider} (${ai ? chatModel : 'NOT CONFIGURED'})`);
     console.log(`  Vision model:  ${ai ? visionModel : 'NOT CONFIGURED'}`);
     console.log(`  Voice (TTS):   ${tts.configured ? `${tts.provider} (${tts.voice})` : 'Browser fallback (no cloud TTS key)'}`);
-    console.log(`  Image gen:     ${openaiKey ? imageModel : 'Disabled (no OPENAI_API_KEY)'}`);
+    console.log(`  Image gen:     ${cloudflareImages ? 'Cloudflare flux-1-schnell' : openaiKey ? imageModel : 'Disabled (no image key)'}`);
     console.log(`  Web search:    ${tavilyKey ? 'Tavily enabled' : 'Disabled (no TAVILY_API_KEY)'}`);
   });
 }
