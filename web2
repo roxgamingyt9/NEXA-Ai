@@ -1327,6 +1327,38 @@
                 transition-duration: 0.01ms !important;
             }
         }
+
+        /* --- Saved chats sidebar --- */
+        .chat-drawer { position: absolute; inset: 0; z-index: 20; display: flex; }
+        .chat-drawer[hidden], .message-row[hidden] { display: none; }
+        .drawer-shade { flex: 1; background: rgba(2, 6, 14, 0.6); }
+        .drawer-panel {
+            display: flex; flex-direction: column; gap: 10px;
+            width: min(320px, 86%); padding: 14px; color: #e4f0fb;
+            background: #0b1324; border-right: 1px solid rgba(98, 182, 216, 0.25);
+        }
+        .drawer-head { display: flex; justify-content: space-between; align-items: center; }
+        .drawer-panel .header-btn { justify-content: center; min-height: 36px; }
+        .drawer-panel input {
+            padding: 9px 12px; border-radius: 10px; font: inherit; font-size: 16px;
+            border: 1px solid rgba(98, 182, 216, 0.25); background: #101b30; color: #e4f0fb;
+        }
+        .drawer-panel small { color: #7f97b0; font-size: 11px; }
+        .chat-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+        .chat-list details > summary { cursor: pointer; padding: 6px 2px; color: #8db3d4; font-size: 12px; }
+        .chat-list details .chat-item { margin: 0 0 4px 10px; }
+        .chat-item { display: flex; flex: 0 0 auto; align-items: center; border-radius: 10px; border: 1px solid transparent; }
+        .chat-item.current { border-color: rgba(92, 225, 255, 0.45); background: rgba(29, 117, 242, 0.18); }
+        .chat-open {
+            flex: 1; min-width: 0; padding: 9px 8px; text-align: left; font: inherit; font-size: 13px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+            border: 0; background: none; color: inherit; cursor: pointer;
+        }
+        .chat-tool { padding: 6px; border: 0; background: none; color: #8db3d4; font-size: 13px; cursor: pointer; opacity: 0.75; }
+        .chat-tool:hover { opacity: 1; }
+        .chat-empty { color: #7f97b0; font-size: 13px; }
+        .message-actions { flex-wrap: wrap; }
+        .message-row.streaming .message::after { content: " ▍"; color: #6fd3ff; }
     </style>
 </head>
 <body>
@@ -1355,6 +1387,10 @@
                 </span>
             </div>
             <div class="header-actions">
+                <button class="header-btn" id="chatsButton" type="button" title="Saved chats" aria-label="Saved chats">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    <span class="hide-sm">Chats</span>
+                </button>
                 <button class="header-btn" id="webSearchToggle" type="button" aria-pressed="false" title="Toggle Tavily web search">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <circle cx="12" cy="12" r="10"/>
@@ -1362,15 +1398,30 @@
                     </svg>
                     <span class="hide-sm">Search</span>
                 </button>
-                <button class="header-btn" id="resetChatBtn" type="button" title="Clear conversation">
+                <button class="header-btn" id="resetChatBtn" type="button" title="Start a new chat" aria-label="New chat">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
                         <path d="M3 3v5h5"/>
                     </svg>
-                    <span class="hide-sm">Reset</span>
+                    <span class="hide-sm">New</span>
                 </button>
             </div>
         </header>
+
+        <div class="chat-drawer" id="chatDrawer" hidden>
+            <aside class="drawer-panel" aria-label="Saved chats">
+                <div class="drawer-head">
+                    <strong>Your chats</strong>
+                    <button type="button" class="chat-tool" id="drawerClose" aria-label="Close">✕</button>
+                </div>
+                <button type="button" class="header-btn" id="drawerNew">+ New chat</button>
+                <input type="search" id="chatSearch" placeholder="Search chats..." aria-label="Search chats">
+                <div class="chat-list" id="chatList"></div>
+                <button type="button" class="header-btn" id="drawerExport">⬇ Export this chat</button>
+                <small>Chats are saved only in this browser.</small>
+            </aside>
+            <div class="drawer-shade" id="drawerShade"></div>
+        </div>
 
         <div class="chat-banner">
             <span>Made by <strong>Rox</strong> — general-purpose AI assistant</span>
