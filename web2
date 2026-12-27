@@ -1360,6 +1360,7 @@
         .message-actions { flex-wrap: wrap; }
         .message-row.streaming .message::after { content: " ▍"; color: #6fd3ff; }
     </style>
+    <link rel="stylesheet" href="/video.css">
 </head>
 <body>
     <main class="chat-container" aria-label="NEXA AI Assistant">
@@ -1415,6 +1416,7 @@
                     <button type="button" class="chat-tool" id="drawerClose" aria-label="Close">✕</button>
                 </div>
                 <button type="button" class="header-btn" id="drawerNew">+ New chat</button>
+                <button type="button" class="header-btn" id="videoStudioButton">🎬 NEXA Video Studio</button>
                 <input type="search" id="chatSearch" placeholder="Search chats..." aria-label="Search chats">
                 <div class="chat-list" id="chatList"></div>
                 <button type="button" class="header-btn" id="drawerExport">⬇ Export this chat</button>
@@ -1644,5 +1646,57 @@
     </div>
 
     <script src="/features.js" defer></script>
+    <div class="video-studio" id="videoStudio" role="dialog" aria-modal="true" aria-label="NEXA Video Studio" hidden>
+        <div class="vs-inner">
+            <div class="vs-row">
+                <h2>NEXA VIDEO STUDIO</h2>
+                <button type="button" id="vsUndo">↶ Undo</button>
+                <button type="button" id="vsRedo">↷ Redo</button>
+                <button type="button" id="vsNew">New video</button>
+                <button type="button" id="vsClose">✕ Close</button>
+            </div>
+            <details class="vs-card">
+                <summary>Video worker connection: <span id="vsState">not checked</span></summary>
+                <div class="vs-row">
+                    <input id="vsUrl" type="url" aria-label="Worker address" placeholder="http://localhost:4000">
+                    <input id="vsCode" type="password" aria-label="Worker access code" placeholder="Access code" autocomplete="off">
+                    <button type="button" id="vsConnect">Save and test</button>
+                </div>
+                <small>Start the worker on your computer, then paste the access code it prints.</small>
+            </details>
+            <input id="vsFile" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v" hidden>
+            <button type="button" class="vs-drop" id="vsDrop">Drop a video here, or click to choose<br><small>MP4, MOV or WebM</small></button>
+            <div class="vs-progress" id="vsProgress" role="status" hidden><span id="vsStage"></span><progress id="vsBar" max="100" value="0"></progress></div>
+            <div class="vs-log" id="vsLog" aria-live="polite"></div>
+            <div id="vsWork" class="vs-inner" style="padding:0" hidden>
+                <div class="vs-videos">
+                    <div class="vs-card"><small>Original</small><video id="vsSource" controls playsinline preload="metadata"></video></div>
+                    <div class="vs-card" id="vsResult"><small>Edited</small><video id="vsOutput" controls playsinline preload="metadata"></video>
+                        <a class="vs-button vs-primary" id="vsDownload">⬇ Download edited video</a></div>
+                </div>
+                <div class="vs-card"><small id="vsDuration"></small><div class="vs-timeline" id="vsTimeline" aria-label="Timeline of kept parts"></div></div>
+                <div class="vs-card">
+                    <textarea id="vsPrompt" aria-label="Editing instructions" placeholder="e.g. Make it cinematic, remove silent parts and add subtitles"></textarea>
+                    <div class="vs-row">
+                        <select id="vsMode" aria-label="Editing mode">
+                            <option value="">No preset mode</option>
+                            <option value="cinematic">Cinematic</option>
+                            <option value="reels">Reels</option>
+                            <option value="youtube">YouTube</option>
+                        </select>
+                        <button type="button" class="vs-primary" id="vsEdit">✨ AI Edit</button>
+                        <label class="vs-button">🎵 Add music<input id="vsMusic" type="file" accept="audio/*" hidden></label>
+                    </div>
+                    <div class="vs-row">
+                        <label>Start <input id="vsStart" type="number" min="0" step="0.1" value="0"></label>
+                        <label>End <input id="vsEnd" type="number" min="0" step="0.1"></label>
+                        <button type="button" id="vsTrim">✂ Trim</button>
+                    </div>
+                </div>
+                <div class="vs-card"><small>Editing history</small><div class="vs-history" id="vsHistory"></div></div>
+            </div>
+        </div>
+    </div>
+    <script src="/video.js" defer></script>
 </body>
 </html>
