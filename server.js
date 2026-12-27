@@ -291,15 +291,37 @@ app.post('/api/chat', async (req, res) => {
   const selectedModel = hasImage ? visionModel : chatModel;
   const systemContent = mode === 'voice' ? VOICE_SYSTEM_PROMPT : CHAT_SYSTEM_PROMPT;
 
-  try {
-    const result = await ai.chat.completions.create({
-      model: selectedModel,
-      messages: [{ role: 'system', content: systemContent }, ...messages],
-      max_tokens: mode === 'voice' ? 900 : 1800,
-      ...reasoningOptions(selectedModel),
-      temperature: mode === 'voice' ? 0.65 : 0.5,
-    });
+  const params = {
+    model: selectedModel,
+    messages: [{ role: 'system', content: systemContent }, ...messages],
+    max_tokens: mode === 'voice' ? 900 : 1800,
+    ...reasoningOptions(selectedModel),
+    temperature: mode === 'voice' ? 0.65 : 0.5,
+  };
 
+  try {
+    // Live typing: send the answer in pieces, one JSON object per line.
+    if (req.body?.stream === true) {
+      const controller = new AbortController();
+      res.on('close', () => controller.abort()); // stop if the browser leaves
+      const stream = await ai.chat.completions.create({ ...params, stream: true }, { signal: controller.signal });
+
+      res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      const send = (data) => res.write(`${JSON.stringify(data)}\n`);
+      let sent = '';
+      for await (const chunk of stream) {
+        const delta = chunk.choices?.[0]?.delta?.content;
+        if (delta) {
+          sent += delta;
+          send({ delta });
+        }
+      }
+      send(sent.trim() ? { done: true, provider } : { error: 'NEXA received an empty answer. Please try again.' });
+      return res.end();
+    }
+
+    const result = await ai.chat.completions.create(params);
     const answer = result?.choices?.[0]?.message?.content;
     if (typeof answer !== 'string' || !answer.trim()) {
       throw new Error('Empty response from AI provider.');
@@ -313,6 +335,9 @@ app.post('/api/chat', async (req, res) => {
   } catch (error) {
     console.error('Chat request failed:', error?.status || '', error?.message || error);
     const mapped = getProviderErrorMessage(error, 'AI chat');
+    if (res.headersSent) {
+      return res.end(`${JSON.stringify({ error: mapped.message })}\n`);
+    }
     res.status(mapped.status).json({ error: mapped.message });
   }
 });
