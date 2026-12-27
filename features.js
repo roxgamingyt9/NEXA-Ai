@@ -5,7 +5,10 @@
   window.__nexaInitialized = true;
 
   const STORAGE_KEY = 'nexa_chat_history_v2';
-  const MAX_HISTORY_MESSAGES = 24;
+  const MAX_HISTORY_MESSAGES = 200;
+  const CHATS_KEY = 'nexa_chats_v1';
+  const MAX_CHATS = 50;
+  const WELCOME_TEXT = 'Hi, I’m NEXA. Ask me anything, upload a photo to analyze, generate an image, search the web, or press the blue wave button for a live voice conversation.';
   const WAVE_BAR_COUNT = 15;
   const SPEECH_SILENCE_MS = 1050;
   const MAX_IMAGE_INPUT_BYTES = 8 * 1024 * 1024;
@@ -30,6 +33,10 @@
     imageConfigured: false,
   };
   let chatBusy = false;
+  let currentChat = null;   // { id, title, folder, updated, messages }
+  let chatEpoch = 0;        // changes when you switch chats, so late replies are dropped
+  let replyController = null;
+  let memoryStore = null;   // used only if the browser blocks storage
   let webSearchMode = false;
   let selectedImage = null; // { dataUrl, name, sizeBytes }
 
@@ -307,33 +314,82 @@
     return sanitized;
   }
 
-  function saveHistoryToStorage() {
+  function newChatRecord(messages = []) {
+    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    return { id, title: '', folder: '', updated: Date.now(), messages };
+  }
+
+  function loadStore() {
+    if (memoryStore) return memoryStore;
     try {
-      const compact = history.slice(-MAX_HISTORY_MESSAGES).map((item) => {
-        if (Array.isArray(item.content)) {
-          const textPart = item.content.find((p) => p.type === 'text')?.text || 'Uploaded a photo.';
-          return { role: item.role, content: `${textPart} [Photo attached]` };
-        }
-        return item;
-      });
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(compact));
-    } catch {
-      // Ignore storage quota or private-mode errors gracefully
+      const data = JSON.parse(localStorage.getItem(CHATS_KEY));
+      if (data && Array.isArray(data.chats)) return data;
+    } catch { /* missing or unreadable */ }
+    return { chats: [], currentId: '' };
+  }
+
+  function writeStore(store) {
+    store.chats.sort((a, b) => b.updated - a.updated);
+    store.chats = store.chats.slice(0, MAX_CHATS);
+    // If the browser is full, drop the oldest chats until it fits.
+    for (;;) {
+      try {
+        localStorage.setItem(CHATS_KEY, JSON.stringify(store));
+        memoryStore = null;
+        return;
+      } catch {
+        if (store.chats.length <= 1) { memoryStore = store; return; }
+        store.chats.pop();
+      }
     }
   }
 
-  function loadHistoryFromStorage() {
+  // Photos are too large to keep, so only a note is saved.
+  function compactMessage(item) {
+    if (!Array.isArray(item.content)) return item;
+    const text = item.content.find((p) => p.type === 'text')?.text || 'Uploaded a photo.';
+    return { ...item, content: `${text} [Photo attached]` };
+  }
+
+  function chatTitle(messages) {
+    const first = messages.find((m) => m.role === 'user');
+    if (!first) return 'New chat';
+    const text = compactMessage(first).content.replace(' [Photo attached]', '').trim();
+    return text.length > 42 ? `${text.slice(0, 42)}…` : text;
+  }
+
+  function saveHistoryToStorage() {
+    if (!history.length) return;
+    currentChat.messages = history;
+    currentChat.title = chatTitle(history);
+    currentChat.updated = Date.now();
+    const store = loadStore();
+    const record = { ...currentChat, messages: history.map(compactMessage) };
+    store.chats = [record, ...store.chats.filter((x) => x.id !== currentChat.id)];
+    store.currentId = currentChat.id;
+    writeStore(store);
+  }
+
+  function initChats() {
+    const store = loadStore();
+    // Bring over the single conversation saved by the previous version.
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return [];
-      return parsed
-        .filter((x) => x && ['user', 'assistant'].includes(x.role) && typeof x.content === 'string' && x.content.trim())
-        .slice(-MAX_HISTORY_MESSAGES);
-    } catch {
-      return [];
-    }
+      const old = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      const messages = Array.isArray(old)
+        ? old.filter((x) => x && ['user', 'assistant'].includes(x.role) && typeof x.content === 'string' && x.content.trim())
+        : [];
+      if (messages.length) {
+        const chat = newChatRecord(messages);
+        chat.title = chatTitle(messages);
+        store.chats.unshift(chat);
+        store.currentId = chat.id;
+        writeStore(store);
+      }
+      localStorage.removeItem(STORAGE_KEY);
+    } catch { /* nothing to bring over */ }
+
+    currentChat = store.chats.find((x) => x.id === store.currentId) || newChatRecord();
+    history = currentChat.messages;
   }
 
   function extractImagePrompt(text) {
@@ -530,6 +586,7 @@
         speakBtn.innerHTML = `${ICON_SPEAKER}<span>Read aloud</span>`;
         speakBtn.addEventListener('click', () => toggleReadAloud(text, speakBtn));
         actions.appendChild(speakBtn);
+        actions.appendChild(actionButton('Copy', (btn) => copyText(text, btn)));
 
         if (options.meta) {
           const meta = document.createElement('span');
@@ -634,15 +691,294 @@
       scrollToBottom();
     }
 
-    // Restore persisted conversation history
-    const saved = loadHistoryFromStorage();
-    if (saved.length > 0) {
-      history = saved;
-      chatMessages.replaceChildren();
-      for (const item of history) {
-        appendMessageRow(item.role === 'user' ? 'user' : 'bot', item.content);
+    // --- Copy, regenerate and live typing ---
+    function actionButton(label, onClick, className = '') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `msg-action-btn ${className}`.trim();
+      btn.textContent = label;
+      btn.addEventListener('click', () => onClick(btn));
+      return btn;
+    }
+
+    async function copyText(text, btn) {
+      let ok = true;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const area = document.createElement('textarea');
+        area.value = text;
+        document.body.appendChild(area);
+        area.select();
+        ok = document.execCommand('copy');
+        area.remove();
+      }
+      btn.textContent = ok ? 'Copied ✓' : 'Copy failed';
+      setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+    }
+
+    // "Regenerate" appears only under the newest chat answer.
+    function updateRegenerateButton() {
+      chatMessages.querySelector('.regen-btn')?.remove();
+      const last = history.at(-1);
+      const question = history.at(-2);
+      if (last?.role !== 'assistant' || last.kind === 'image' || last.kind === 'search' || question?.role !== 'user') return;
+      // A photo from an earlier visit is gone, so that answer can't be redone.
+      if (typeof question.content === 'string' && question.content.includes('[Photo attached]')) return;
+      const actions = [...chatMessages.querySelectorAll('.message-row.bot .message-actions')].pop();
+      actions?.appendChild(actionButton('Regenerate', regenerate, 'regen-btn'));
+    }
+
+    // Ask for an answer and show it word by word as it arrives.
+    async function streamReply(messages) {
+      const controller = new AbortController();
+      replyController = controller;
+      let row = null;
+      let bubble = null;
+      let answer = '';
+      let provider = '';
+      let finished = false;
+      let timer = null;
+
+      const draw = () => {
+        timer = null;
+        if (!row) return;
+        const atBottom = chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight < 80;
+        bubble.innerHTML = renderMarkdownSafe(answer);
+        if (atBottom) scrollToBottom();
+      };
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages, mode: 'chat', stream: true }),
+          signal: controller.signal,
+        });
+        const type = res.headers.get('content-type') || '';
+        if (!res.ok || !type.includes('ndjson')) {
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.answer) throw new Error(data.error || 'NEXA could not respond.');
+          return data;
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop();
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            const data = JSON.parse(line);
+            if (data.error) throw new Error(data.error);
+            if (data.done) { finished = true; provider = data.provider; }
+            if (data.delta) {
+              answer += data.delta;
+              if (!row) {
+                setTyping(false);
+                ({ row, bubble } = appendMessageRow('bot', '', { hideActions: true }));
+                row.classList.add('streaming');
+              }
+              timer = timer || setTimeout(draw, 50);
+            }
+          }
+        }
+        if (!finished) throw new Error('The connection was interrupted. Please try again.');
+        return { answer: answer.trim(), provider };
+      } finally {
+        clearTimeout(timer);
+        row?.remove();
+        if (replyController === controller) replyController = null;
       }
     }
+
+    async function regenerate() {
+      if (chatBusy) return;
+      stopReadAloud();
+      const epoch = chatEpoch;
+      const oldRow = [...chatMessages.querySelectorAll('.message-row.bot:not(.streaming)')].pop();
+      setChatBusy(true);
+      setToolStatus('');
+      oldRow.hidden = true;
+      setTyping(true, 'NEXA is trying again...');
+      try {
+        const data = await streamReply(sanitizeHistoryForApi(history.slice(0, -1)));
+        if (epoch !== chatEpoch) return;
+        history[history.length - 1] = { role: 'assistant', content: data.answer, kind: 'chat' };
+        saveHistoryToStorage();
+        oldRow.remove();
+        appendMessageRow('bot', data.answer);
+      } catch (err) {
+        if (epoch !== chatEpoch) return;
+        oldRow.hidden = false; // keep the previous answer
+        setToolStatus(err.message || 'Could not regenerate.', true);
+      } finally {
+        if (epoch === chatEpoch) {
+          setTyping(false);
+          setChatBusy(false);
+          updateRegenerateButton();
+        }
+      }
+    }
+
+    // --- Saved chats ---
+    function renderChat() {
+      chatMessages.replaceChildren();
+      if (!history.length) {
+        appendMessageRow('bot', WELCOME_TEXT, { hideActions: true });
+        return;
+      }
+      for (const item of history) {
+        appendMessageRow(item.role === 'user' ? 'user' : 'bot', compactMessage(item).content);
+      }
+      updateRegenerateButton();
+    }
+
+    // Stop anything still running before showing another chat.
+    function leaveChat() {
+      chatEpoch += 1;
+      replyController?.abort();
+      replyController = null;
+      stopReadAloud();
+      stopDictation();
+      clearSelectedImage();
+      setTyping(false);
+      setChatBusy(false);
+      setToolStatus('');
+      input.value = '';
+    }
+
+    function showChat(chat) {
+      leaveChat();
+      currentChat = chat;
+      history = chat.messages;
+      const store = loadStore();
+      store.currentId = chat.id;
+      writeStore(store);
+      renderChat();
+      closeDrawer();
+    }
+
+    function openDrawer() {
+      chatSearch.value = '';
+      renderChatList();
+      drawer.hidden = false;
+      chatSearch.focus({ preventScroll: true });
+    }
+
+    function closeDrawer() {
+      drawer.hidden = true;
+    }
+
+    function exportChat(chat) {
+      const messages = chat.id === currentChat.id ? history : chat.messages;
+      if (!messages.length) { setToolStatus('This chat is empty.', true); return; }
+      const body = messages
+        .map((m) => `## ${m.role === 'user' ? 'You' : 'NEXA'}\n\n${compactMessage(m).content}`)
+        .join('\n\n');
+      const url = URL.createObjectURL(new Blob([`# ${chat.title || 'NEXA chat'}\n\n${body}\n`], { type: 'text/markdown' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${(chat.title || 'nexa-chat').replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 40) || 'nexa-chat'}.md`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function moveChat(chat) {
+      const name = window.prompt('Folder name (leave empty to remove from its folder):', chat.folder || '');
+      if (name === null) return;
+      const store = loadStore();
+      const saved = store.chats.find((x) => x.id === chat.id);
+      if (!saved) return;
+      saved.folder = name.trim().slice(0, 30);
+      if (chat.id === currentChat.id) currentChat.folder = saved.folder;
+      writeStore(store);
+      renderChatList();
+    }
+
+    function deleteChat(chat) {
+      if (!window.confirm(`Delete "${chat.title}"? This cannot be undone.`)) return;
+      const store = loadStore();
+      store.chats = store.chats.filter((x) => x.id !== chat.id);
+      writeStore(store);
+      if (chat.id === currentChat.id) {
+        leaveChat();
+        currentChat = newChatRecord();
+        history = currentChat.messages;
+        renderChat();
+      }
+      renderChatList();
+    }
+
+    function chatItem(chat) {
+      const item = document.createElement('div');
+      item.className = `chat-item${chat.id === currentChat.id ? ' current' : ''}`;
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'chat-open';
+      open.textContent = chat.title || 'New chat';
+      open.addEventListener('click', () => (chat.id === currentChat.id ? closeDrawer() : showChat(chat)));
+      item.appendChild(open);
+      [['📁', 'Move to folder', moveChat], ['⬇', 'Export chat', exportChat], ['🗑', 'Delete chat', deleteChat]].forEach(([icon, label, run]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chat-tool';
+        btn.textContent = icon;
+        btn.title = label;
+        btn.setAttribute('aria-label', `${label}: ${chat.title}`);
+        btn.addEventListener('click', () => run(chat));
+        item.appendChild(btn);
+      });
+      return item;
+    }
+
+    function renderChatList() {
+      const query = chatSearch.value.trim().toLowerCase();
+      const chats = loadStore().chats.filter((chat) => !query
+        || chat.title.toLowerCase().includes(query)
+        || chat.folder.toLowerCase().includes(query)
+        || chat.messages.some((m) => String(m.content).toLowerCase().includes(query)));
+
+      chatList.replaceChildren();
+      if (!chats.length) {
+        const empty = document.createElement('p');
+        empty.className = 'chat-empty';
+        empty.textContent = query ? 'No chats match your search.' : 'No saved chats yet.';
+        chatList.appendChild(empty);
+        return;
+      }
+      const folders = [...new Set(chats.map((x) => x.folder).filter(Boolean))].sort();
+      for (const folder of folders) {
+        const group = document.createElement('details');
+        group.open = true;
+        const heading = document.createElement('summary');
+        heading.textContent = `📁 ${folder}`;
+        group.appendChild(heading);
+        chats.filter((x) => x.folder === folder).forEach((x) => group.appendChild(chatItem(x)));
+        chatList.appendChild(group);
+      }
+      chats.filter((x) => !x.folder).forEach((x) => chatList.appendChild(chatItem(x)));
+    }
+
+    const drawer = document.getElementById('chatDrawer');
+    const chatList = document.getElementById('chatList');
+    const chatSearch = document.getElementById('chatSearch');
+    document.getElementById('chatsButton').addEventListener('click', openDrawer);
+    document.getElementById('drawerClose').addEventListener('click', closeDrawer);
+    document.getElementById('drawerShade').addEventListener('click', closeDrawer);
+    document.getElementById('drawerNew').addEventListener('click', () => resetChat());
+    document.getElementById('drawerExport').addEventListener('click', () => exportChat(currentChat));
+    chatSearch.addEventListener('input', renderChatList);
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !drawer.hidden && !voiceCall.open) closeDrawer();
+    });
+
+    initChats();
+    if (history.length) renderChat();
 
     // --- System 1: Read Aloud (Normal Chat TTS) ---
     function stopReadAloud() {
@@ -939,6 +1275,8 @@
       if (!text && !imageObj) return;
 
       setChatBusy(true);
+      chatMessages.querySelector('.regen-btn')?.remove();
+      const epoch = chatEpoch;
       input.value = '';
       clearSelectedImage();
       setToolStatus('');
@@ -962,15 +1300,24 @@
             body: JSON.stringify({ query }),
           });
           const data = await res.json().catch(() => ({}));
+          if (epoch !== chatEpoch) return;
           if (!res.ok) throw new Error(data.error || 'Web search failed.');
           appendSearchResults(data);
+          const links = (data.results || []).filter((r) => isSafeUrl(r.url)).map((r) => `- [${r.title || r.url}](${r.url})`).join('\n');
+          history.push({ role: 'user', content: query });
+          history.push({ role: 'assistant', content: `${data.answer || 'Web results:'}\n\n${links}`.slice(0, 6000), kind: 'search' });
+          saveHistoryToStorage();
         } catch (err) {
+          if (epoch !== chatEpoch) return;
           appendMessageRow('bot', err.message || 'Web search failed.', { isError: true });
           setToolStatus(err.message || 'Web search failed.', true);
         } finally {
-          setTyping(false);
-          setChatBusy(false);
-          input.focus();
+          if (epoch === chatEpoch) {
+            setTyping(false);
+            setChatBusy(false);
+            updateRegenerateButton();
+            input.focus();
+          }
         }
         return;
       }
@@ -993,15 +1340,23 @@
             body: JSON.stringify({ prompt: imagePrompt }),
           });
           const data = await res.json().catch(() => ({}));
+          if (epoch !== chatEpoch) return;
           if (!res.ok) throw new Error(data.error || 'Image generation failed.');
           appendGeneratedImage(data.image, imagePrompt);
+          history.push({ role: 'user', content: text });
+          history.push({ role: 'assistant', content: `Generated an image: ${imagePrompt} (pictures are not saved)`, kind: 'image' });
+          saveHistoryToStorage();
         } catch (err) {
+          if (epoch !== chatEpoch) return;
           appendMessageRow('bot', err.message || 'Image generation failed.', { isError: true });
           setToolStatus(err.message || 'Image generation failed.', true);
         } finally {
-          setTyping(false);
-          setChatBusy(false);
-          input.focus();
+          if (epoch === chatEpoch) {
+            setTyping(false);
+            setChatBusy(false);
+            updateRegenerateButton();
+            input.focus();
+          }
         }
         return;
       }
@@ -1024,16 +1379,11 @@
       const payloadMessages = sanitizeHistoryForApi([...history, userMessage]);
 
       try {
-        const res = await fetch('/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ messages: payloadMessages, mode: 'chat' }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || 'NEXA could not respond.');
+        const data = await streamReply(payloadMessages);
+        if (epoch !== chatEpoch) return;
 
         history.push(userMessage);
-        history.push({ role: 'assistant', content: data.answer });
+        history.push({ role: 'assistant', content: data.answer, kind: 'chat' });
         if (history.length > MAX_HISTORY_MESSAGES) {
           history = history.slice(-MAX_HISTORY_MESSAGES);
         }
@@ -1043,32 +1393,30 @@
           meta: imageObj ? 'Vision' : (data.provider ? data.provider.toUpperCase() : ''),
         });
       } catch (err) {
+        if (epoch !== chatEpoch) return;
         appendMessageRow('bot', err.message || 'Something went wrong. Please try again.', { isError: true });
         setToolStatus(err.message || 'Request failed.', true);
       } finally {
-        setTyping(false);
-        setChatBusy(false);
-        input.focus();
+        if (epoch === chatEpoch) {
+          setTyping(false);
+          setChatBusy(false);
+          updateRegenerateButton();
+          input.focus();
+        }
       }
     }
 
-    // --- Reset Conversation ---
+    // --- New chat (earlier chats stay in the sidebar) ---
     function resetChat() {
-      stopReadAloud();
-      stopDictation();
       if (voiceCall.open) endVoiceCall();
-
-      history = [];
-      try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
-      clearSelectedImage();
-      chatMessages.replaceChildren();
-      appendMessageRow(
-        'bot',
-        'Hi, I’m NEXA. Ask me anything, upload a photo to analyze, generate an image, search the web, or press the blue wave button for a live voice conversation.',
-        { hideActions: true }
-      );
-      input.value = '';
-      setToolStatus('');
+      leaveChat();
+      currentChat = newChatRecord();
+      history = currentChat.messages;
+      const store = loadStore();
+      store.currentId = currentChat.id;
+      writeStore(store);
+      renderChat();
+      closeDrawer();
       input.focus();
     }
 
@@ -1596,7 +1944,7 @@
 
         // Save into shared conversation history and main chat UI
         history.push(userMessage);
-        history.push({ role: 'assistant', content: answer });
+        history.push({ role: 'assistant', content: answer, kind: 'chat' });
         if (history.length > MAX_HISTORY_MESSAGES) {
           history = history.slice(-MAX_HISTORY_MESSAGES);
         }
@@ -1604,6 +1952,7 @@
 
         appendMessageRow('user', transcript, { meta: 'Voice' });
         appendMessageRow('bot', answer, { meta: 'Voice' });
+        updateRegenerateButton();
 
         voiceCall.lastAssistantReply = answer;
         await speakVoiceReply(answer, sessionId);
