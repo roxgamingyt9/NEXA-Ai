@@ -368,6 +368,11 @@
     store.chats = [record, ...store.chats.filter((x) => x.id !== currentChat.id)];
     store.currentId = currentChat.id;
     writeStore(store);
+    announceChat(record);
+  }
+
+  function announceChat(detail) {
+    window.dispatchEvent(new CustomEvent('nexa:chat', { detail }));
   }
 
   function initChats() {
@@ -895,8 +900,10 @@
       const saved = store.chats.find((x) => x.id === chat.id);
       if (!saved) return;
       saved.folder = name.trim().slice(0, 30);
-      if (chat.id === currentChat.id) currentChat.folder = saved.folder;
+      saved.updated = Date.now();
+      if (chat.id === currentChat.id) Object.assign(currentChat, { folder: saved.folder, updated: saved.updated });
       writeStore(store);
+      announceChat(saved);
       renderChatList();
     }
 
@@ -905,6 +912,7 @@
       const store = loadStore();
       store.chats = store.chats.filter((x) => x.id !== chat.id);
       writeStore(store);
+      announceChat({ id: chat.id, deleted: true, updated: Date.now() });
       if (chat.id === currentChat.id) {
         leaveChat();
         currentChat = newChatRecord();
@@ -2181,6 +2189,69 @@
     // Clean globals for compatibility
     window.sendMessage = sendMessage;
     window.resetChat = resetChat;
+
+    // --- Account sync (used by the sign-in script in web2) ---
+    function startBlankChat() {
+      leaveChat();
+      currentChat = newChatRecord();
+      history = currentChat.messages;
+      renderChat();
+    }
+
+    window.NexaSync = {
+      chats: () => loadStore().chats,
+      owner: () => loadStore().owner || '',
+      setOwner(uid) {
+        const store = loadStore();
+        store.owner = uid;
+        writeStore(store);
+      },
+      // Forget this browser's copy, for sign-out or a change of account.
+      clear() {
+        writeStore({ chats: [], currentId: '' });
+        if (voiceCall.open) endVoiceCall();
+        startBlankChat();
+        renderChatList();
+      },
+      // Apply chats that arrived from the account. The newer copy wins.
+      merge(remote) {
+        const store = loadStore();
+        let replaced = null;
+        let removedCurrent = false;
+        for (const item of remote) {
+          const isCurrent = item.id === currentChat.id;
+          if (isCurrent && (chatBusy || voiceCall.open)) continue;
+          const local = store.chats.find((x) => x.id === item.id);
+          if (item.deleted) {
+            if (local && local.updated <= item.updated) {
+              store.chats = store.chats.filter((x) => x.id !== item.id);
+              if (isCurrent) removedCurrent = true;
+            }
+          } else if (!local || item.updated > local.updated) {
+            const messages = (Array.isArray(item.messages) ? item.messages : [])
+              .filter((m) => m && ['user', 'assistant'].includes(m.role) && typeof m.content === 'string');
+            const chat = {
+              id: item.id,
+              title: String(item.title || ''),
+              folder: String(item.folder || ''),
+              updated: Number(item.updated) || 0,
+              messages
+            };
+            store.chats = [chat, ...store.chats.filter((x) => x.id !== chat.id)];
+            if (isCurrent) replaced = { ...chat, messages: [...messages] };
+          }
+        }
+        writeStore(store);
+        if (removedCurrent) startBlankChat();
+        if (replaced) {
+          currentChat = replaced;
+          history = replaced.messages;
+          renderChat();
+        }
+        if (!drawer.hidden) renderChatList();
+      }
+    };
+    window.dispatchEvent(new Event('nexa:ready'));
 
     // Fetch backend config status on load
     fetchServerStatus();
