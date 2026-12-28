@@ -1361,6 +1361,13 @@
         .message-row.streaming .message::after { content: " ▍"; color: #6fd3ff; }
     </style>
     <link rel="stylesheet" href="/video.css">
+    <style>
+        .account, .account-user { display: flex; gap: 8px; }
+        .account { flex-direction: column; }
+        .account-user { align-items: center; font-size: 13px; overflow: hidden; }
+        .account-user img { width: 28px; height: 28px; border-radius: 50%; }
+        .account[hidden], .account [hidden] { display: none; }
+    </style>
 </head>
 <body>
     <main class="chat-container" aria-label="NEXA AI Assistant">
@@ -1420,7 +1427,15 @@
                 <input type="search" id="chatSearch" placeholder="Search chats..." aria-label="Search chats">
                 <div class="chat-list" id="chatList"></div>
                 <button type="button" class="header-btn" id="drawerExport">⬇ Export this chat</button>
-                <small>Chats are saved only in this browser.</small>
+                <div class="account" id="account" hidden>
+                    <div class="account-user" id="accountUser" hidden>
+                        <img id="accountPhoto" alt="" referrerpolicy="no-referrer">
+                        <span id="accountName"></span>
+                    </div>
+                    <button type="button" class="header-btn" id="signInButton">Sign in with Google</button>
+                    <button type="button" class="header-btn" id="signOutButton" hidden>Sign out</button>
+                </div>
+                <small id="syncNote">Chats are saved only in this browser.</small>
             </aside>
             <div class="drawer-shade" id="drawerShade"></div>
         </div>
@@ -1646,6 +1661,124 @@
     </div>
 
     <script src="/features.js" defer></script>
+    <script type="module">
+    // Google sign-in and chat sync. These Firebase settings are meant to be public;
+    // the Firestore rules are what keep each person's chats private.
+    const config = {
+        apiKey: 'AIzaSyCOJFTzlE3c7dG7ueXGvaDVrYDknMVBVYA',
+        authDomain: 'nexa-ai-cad76.firebaseapp.com',
+        projectId: 'nexa-ai-cad76',
+        storageBucket: 'nexa-ai-cad76.firebasestorage.app',
+        messagingSenderId: '462966395614',
+        appId: '1:462966395614:web:f7295d7393a96db34fa84f'
+    };
+    const appReady = new Promise((resolve) => {
+        if (window.NexaSync) resolve();
+        else window.addEventListener('nexa:ready', () => resolve(), { once: true });
+    });
+
+    const base = 'https://www.gstatic.com/firebasejs/13.5.1';
+    // If Firebase cannot load, NEXA carries on without the sign-in button.
+    const [{ initializeApp }, auth_, db_] = await Promise.all([
+        import(`${base}/firebase-app.js`),
+        import(`${base}/firebase-auth.js`),
+        import(`${base}/firebase-firestore.js`)
+    ]);
+    await appReady;
+
+    const app = initializeApp(config);
+    const auth = auth_.getAuth(app);
+    const db = db_.getFirestore(app);
+    const sync = window.NexaSync;
+    const $ = (id) => document.getElementById(id);
+    let user = null;
+    let stop = null;
+    let failed = false;
+
+    const note = (text) => { $('syncNote').textContent = text; };
+    const fail = (error) => {
+        failed = true;
+        console.warn('Chat sync failed', error);
+        note('Could not sync. Your chats are still saved in this browser.');
+    };
+
+    function upload(chat) {
+        if (!user) return;
+        let data;
+        if (chat.deleted) {
+            data = { deleted: true, updated: chat.updated };
+        } else {
+            const messages = chat.messages.map((m) => ({ role: m.role, content: String(m.content) }));
+            // A Firestore document holds about 1 MB, so very long chats drop their oldest messages.
+            while (messages.length > 1 && new Blob([JSON.stringify(messages)]).size > 900000) messages.shift();
+            data = { title: chat.title || '', folder: chat.folder || '', updated: chat.updated, messages };
+        }
+        db_.setDoc(db_.doc(db, 'users', user.uid, 'chats', chat.id), data).catch(fail);
+    }
+
+    window.addEventListener('nexa:chat', (event) => upload(event.detail));
+
+    auth_.onAuthStateChanged(auth, (next) => {
+        stop?.();
+        stop = null;
+        user = next;
+        failed = false;
+        $('account').hidden = false;
+        $('accountUser').hidden = !user;
+        $('signInButton').hidden = Boolean(user);
+        $('signOutButton').hidden = !user;
+        if (!user) {
+            note('Sign in to see your chats on all your devices.');
+            return;
+        }
+        $('accountName').textContent = user.displayName || user.email || 'Signed in';
+        $('accountPhoto').src = user.photoURL || '';
+        $('accountPhoto').hidden = !user.photoURL;
+        // Never mix one person's chats into another account.
+        if (sync.owner() && sync.owner() !== user.uid) sync.clear();
+        sync.setOwner(user.uid);
+        note('Syncing...');
+
+        let first = true;
+        stop = db_.onSnapshot(db_.collection(db, 'users', user.uid, 'chats'), { includeMetadataChanges: true }, (snapshot) => {
+            const remote = snapshot.docs.map((d) => ({ ...d.data(), id: d.id }));
+            sync.merge(remote);
+            // Wait for the server's answer before uploading, so deleted chats stay deleted.
+            if (snapshot.metadata.fromCache) return;
+            if (first) {
+                first = false;
+                const known = new Map(remote.map((x) => [x.id, x.updated]));
+                sync.chats().filter((x) => !known.has(x.id) || x.updated > known.get(x.id)).forEach(upload);
+            }
+            if (!failed) note('Chats sync across your devices. Photos are not saved.');
+        }, fail);
+    });
+
+    $('signInButton').addEventListener('click', async () => {
+        try {
+            await auth_.signInWithPopup(auth, new auth_.GoogleAuthProvider());
+        } catch (error) {
+            if (/popup-closed|cancelled-popup/.test(error.code)) return;
+            note(/popup-blocked/.test(error.code)
+                ? 'Your browser blocked the sign-in window. Allow pop-ups and try again.'
+                : `Sign-in failed (${error.code || error.message}).`);
+        }
+    });
+
+    $('signOutButton').addEventListener('click', async () => {
+        const saved = await Promise.race([
+            db_.waitForPendingWrites(db).then(() => true),
+            new Promise((resolve) => setTimeout(() => resolve(false), 5000))
+        ]);
+        // Chats are removed from this browser only once the account has them.
+        const safe = saved && !failed;
+        if (!safe && !window.confirm('Some chats have not synced. Sign out anyway? They will stay in this browser.')) return;
+        stop?.();
+        stop = null;
+        await auth_.signOut(auth);
+        if (safe) sync.clear();
+    });
+    </script>
     <div class="video-studio" id="videoStudio" role="dialog" aria-modal="true" aria-label="NEXA Video Studio" hidden>
         <div class="vs-inner">
             <div class="vs-row">
