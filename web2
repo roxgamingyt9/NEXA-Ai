@@ -4,6 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>NEXA — AI Assistant</title>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#061421">
+    <link rel="icon" href="/icon-192.png">
+    <link rel="apple-touch-icon" href="/icon-192.png">
     <style>
         :root {
             color-scheme: dark;
@@ -1374,17 +1378,7 @@
         <header class="chat-header">
             <div class="brand-lockup">
                 <span class="brand-mark" aria-hidden="true">
-                    <svg class="nexa-logo" viewBox="0 0 64 64" focusable="false">
-                        <path d="M32 5v8" fill="none" stroke="#a9f5ff" stroke-width="2.5" stroke-linecap="round"/>
-                        <circle class="nexa-logo-signal" cx="32" cy="5" r="3.5" fill="#b9faff"/>
-                        <rect x="2" y="27" width="12" height="19" rx="6" fill="#75e8f5"/>
-                        <rect x="50" y="27" width="12" height="19" rx="6" fill="#75e8f5"/>
-                        <path d="M9 24c3-8 10-12 19-12h8c9 0 16 4 19 12v23c-3 8-10 12-19 12h-8c-9 0-16-4-19-12z" fill="#d9fbff" stroke="#73e8f5" stroke-width="1.5"/>
-                        <rect x="16" y="25" width="32" height="22" rx="10" fill="#101a2d"/>
-                        <circle class="nexa-logo-eye" cx="25" cy="35" r="3.2" fill="#eaffff"/>
-                        <circle class="nexa-logo-eye" cx="39" cy="35" r="3.2" fill="#eaffff"/>
-                        <path d="M28 42h8l-4 4z" fill="#68e5f4"/>
-                    </svg>
+                    <svg class="nexa-logo" viewBox="70 70 372 372" focusable="false"><defs><linearGradient id="nexaN1" gradientUnits="userSpaceOnUse" x1="140" y1="370" x2="370" y2="140"><stop offset="0" stop-color="#2f6bff"/><stop offset="1" stop-color="#5ff2ff"/></linearGradient></defs><circle cx="256" cy="256" r="182" fill="#0a1a33" stroke="#3aa8ff" stroke-opacity=".35" stroke-width="8"/><path d="M168 350V170L344 342V196" fill="none" stroke="url(#nexaN1)" stroke-width="54" stroke-linecap="round" stroke-linejoin="round"/><path class="nexa-logo-signal" d="M372 88q7 37 44 44q-37 7-44 44q-7-37-44-44q37-7 44-44z" fill="#e9feff"/></svg>
                 </span>
                 <span class="brand-copy">
                     <span class="brand-name-row">
@@ -1575,17 +1569,7 @@
                 <div class="voice-orb-ring ring-1" aria-hidden="true"></div>
                 <div class="voice-orb-ring ring-2" aria-hidden="true"></div>
                 <div class="voice-orb" id="voiceOrb">
-                    <svg class="nexa-logo" viewBox="0 0 64 64" focusable="false" aria-hidden="true">
-                        <path d="M32 5v8" fill="none" stroke="#a9f5ff" stroke-width="2.5" stroke-linecap="round"/>
-                        <circle class="nexa-logo-signal" cx="32" cy="5" r="3.5" fill="#b9faff"/>
-                        <rect x="2" y="27" width="12" height="19" rx="6" fill="#75e8f5"/>
-                        <rect x="50" y="27" width="12" height="19" rx="6" fill="#75e8f5"/>
-                        <path d="M9 24c3-8 10-12 19-12h8c9 0 16 4 19 12v23c-3 8-10 12-19 12h-8c-9 0-16-4-19-12z" fill="#d9fbff" stroke="#73e8f5" stroke-width="1.5"/>
-                        <rect x="16" y="25" width="32" height="22" rx="10" fill="#101a2d"/>
-                        <circle class="nexa-logo-eye" cx="25" cy="35" r="3.2" fill="#eaffff"/>
-                        <circle class="nexa-logo-eye" cx="39" cy="35" r="3.2" fill="#eaffff"/>
-                        <path d="M28 42h8l-4 4z" fill="#68e5f4"/>
-                    </svg>
+                    <svg class="nexa-logo" viewBox="70 70 372 372" aria-hidden="true"><defs><linearGradient id="nexaN2" gradientUnits="userSpaceOnUse" x1="140" y1="370" x2="370" y2="140"><stop offset="0" stop-color="#2f6bff"/><stop offset="1" stop-color="#5ff2ff"/></linearGradient></defs><circle cx="256" cy="256" r="182" fill="#0a1a33" stroke="#3aa8ff" stroke-opacity=".35" stroke-width="8"/><path d="M168 350V170L344 342V196" fill="none" stroke="url(#nexaN2)" stroke-width="54" stroke-linecap="round" stroke-linejoin="round"/><path class="nexa-logo-signal" d="M372 88q7 37 44 44q-37 7-44 44q-7-37-44-44q37-7 44-44z" fill="#e9feff"/></svg>
                 </div>
             </div>
 
